@@ -64,9 +64,9 @@ class DailyTargetsTest {
     @Test fun calorieStatusForRangeAndSingleGoal() {
         val range = CalorieRange(2900, 3200)
         assertEquals("1,650–1,950 kcal to go", calorieStatus(1250.0, range, EnergyUnit.Kcal))
-        assertEquals("1,650 to go", calorieStatus(1250.0, range, EnergyUnit.Kcal, short = true))
+        assertEquals("1,650 kcal to go", calorieStatus(1250.0, range, EnergyUnit.Kcal, short = true))
         assertEquals("In range", calorieStatus(3000.0, range, EnergyUnit.Kcal, short = true))
-        assertEquals("100 over", calorieStatus(3300.0, range, EnergyUnit.Kcal, short = true))
+        assertEquals("100 kcal over", calorieStatus(3300.0, range, EnergyUnit.Kcal, short = true))
         val single = CalorieRange(2600, 2600)
         assertEquals("100 kcal to go", calorieStatus(2500.0, single, EnergyUnit.Kcal))
         assertEquals("On target", calorieStatus(2600.0, single, EnergyUnit.Kcal))
