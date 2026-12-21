@@ -206,7 +206,7 @@ fun LogSetSheet(
 }
 
 @Composable
-private fun Label(text: String) {
+internal fun Label(text: String) {
     Text(
         text,
         style = MaterialTheme.typography.labelMedium,
@@ -216,7 +216,7 @@ private fun Label(text: String) {
 }
 
 @Composable
-private fun StepButton(icon: ImageVector, description: String, enabled: Boolean = true, onClick: () -> Unit) {
+internal fun StepButton(icon: ImageVector, description: String, enabled: Boolean = true, onClick: () -> Unit) {
     val c = RepTheme.colors
     Box(
         contentAlignment = Alignment.Center,

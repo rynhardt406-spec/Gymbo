@@ -30,7 +30,7 @@ data class AppAccents(
     val gym: AccentColors,
     val records: AccentColors,
     val diet: AccentColors,
-    val history: AccentColors,
+    val stats: AccentColors,
     /** Heatmap, streak badge, setup prompt, switches. */
     val brand: AccentColors,
 )
@@ -71,7 +71,7 @@ fun accentFrom(fill: Color, dark: Boolean): AccentColors {
     )
 }
 
-/** Neutral accent (ink on grey) for Classic mode's History card. */
+/** Neutral accent (ink on grey) for Classic mode's Personal stats card. */
 private fun neutralAccent(c: RepColors) = AccentColors(
     fill = c.ink, on = c.bg, soft = c.surface3, ink = c.ink, heat = c.ink,
 )
@@ -86,7 +86,7 @@ fun appAccents(theme: ColorTheme, colors: RepColors, randomSeed: Long): AppAccen
         ColorTheme.Classic -> {
             val lime = accentFrom(ColorTheme.Lime.swatch, dark)
             val orange = accentFrom(ColorTheme.Orange.swatch, dark)
-            AppAccents(gym = lime, records = lime, diet = orange, history = neutralAccent(colors), brand = lime)
+            AppAccents(gym = lime, records = lime, diet = orange, stats = neutralAccent(colors), brand = lime)
         }
         ColorTheme.Random -> {
             val rnd = Random(randomSeed)
@@ -94,7 +94,7 @@ fun appAccents(theme: ColorTheme, colors: RepColors, randomSeed: Long): AppAccen
             val picks = List(5) { i ->
                 accentFrom(hsl(base + i * 137.5f, 0.65f + rnd.nextFloat() * 0.3f, 0.72f), dark)
             }
-            AppAccents(gym = picks[0], records = picks[1], diet = picks[2], history = picks[3], brand = picks[4])
+            AppAccents(gym = picks[0], records = picks[1], diet = picks[2], stats = picks[3], brand = picks[4])
         }
         else -> {
             val a = accentFrom(theme.swatch, dark)

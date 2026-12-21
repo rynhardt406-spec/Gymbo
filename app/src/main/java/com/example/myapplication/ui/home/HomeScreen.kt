@@ -72,7 +72,7 @@ fun HomeScreen(
     onGym: () -> Unit,
     onRecords: () -> Unit,
     onDiet: () -> Unit,
-    onHistory: () -> Unit,
+    onStats: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val c = RepTheme.colors
@@ -181,11 +181,11 @@ fun HomeScreen(
                     onClick = onDiet,
                 )
                 HomeCard(
-                    title = "History",
-                    icon = RepIcons.History,
-                    accent = accents.history,
+                    title = "Personal stats",
+                    icon = RepIcons.Pulse,
+                    accent = accents.stats,
                     height = cardHeight,
-                    onClick = onHistory,
+                    onClick = onStats,
                 )
                 CheckInHeatmap(
                     checkIns = checkIns,
@@ -274,7 +274,7 @@ private fun HomeScreenPreview() {
     MyApplicationTheme {
         HomeScreen(
             checkIns = sample, today = dayKey(Calendar.getInstance()), photo = null, name = "", showSetupHint = true, weekStartsSunday = false,
-            onProfile = {}, onGym = {}, onRecords = {}, onDiet = {}, onHistory = {},
+            onProfile = {}, onGym = {}, onRecords = {}, onDiet = {}, onStats = {},
         )
     }
 }
