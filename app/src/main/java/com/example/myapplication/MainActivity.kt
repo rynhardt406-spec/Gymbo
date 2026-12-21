@@ -1,5 +1,7 @@
 package com.example.myapplication
 
+import com.example.myapplication.data.PersonalRecordsViewModel
+import com.example.myapplication.ui.records.PersonalRecordsScreen
 import kotlinx.coroutines.delay
 import java.util.Calendar
 import com.example.myapplication.ui.theme.LightRepColors
@@ -56,6 +58,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var checkInStore: CheckInStore
     private lateinit var settingsStore: SettingsStore
     private val photoModel: ProfilePhotoViewModel by viewModels()
+    private val recordsModel: PersonalRecordsViewModel by viewModels()
 
     private var checkIns by mutableStateOf(emptyMap<String, Int>())
     private var settings by mutableStateOf(Settings())
@@ -121,6 +124,7 @@ class MainActivity : ComponentActivity() {
                     settings = settings,
                     today = today,
                     photo = photoModel.photo,
+                    records = recordsModel,
                     onSettingsChange = ::updateSettings,
                     onPickerLaunched = { pickerOpen = true },
                     onPhotoPicked = { uri ->
@@ -252,6 +256,7 @@ private fun RepApp(
     settings: Settings,
     today: String,
     photo: ImageBitmap?,
+    records: PersonalRecordsViewModel,
     onSettingsChange: (Settings) -> Unit,
     onPickerLaunched: () -> Unit,
     onPhotoPicked: (Uri?) -> Unit,
@@ -293,7 +298,7 @@ private fun RepApp(
             onHistory = { destination = Destination.History },
         )
         Destination.Gym -> ComingSoonScreen("Workouts", RepIcons.Dumbbell, accents.gym.ink, back)
-        Destination.Records -> ComingSoonScreen("Personal records", RepIcons.Trophy, accents.records.ink, back)
+        Destination.Records -> PersonalRecordsScreen(records, settings.weightUnit, back)
         Destination.Diet -> ComingSoonScreen("Diet", RepIcons.Apple, accents.diet.ink, back)
         Destination.History -> ComingSoonScreen("History", RepIcons.History, accents.history.ink, back)
         Destination.Settings -> SettingsScreen(

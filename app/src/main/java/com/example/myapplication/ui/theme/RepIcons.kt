@@ -58,6 +58,8 @@ object RepIcons {
     val Trash = stroke("trash", "M5 7h14M10 7V4.5h4V7M7 7l1 13h8l1-13")
     val Info = stroke("info", "M20.5 12a8.5 8.5 0 1 1-17 0 8.5 8.5 0 0 1 17 0zM12 11v5.5M12 7.5v.01")
     val Chevron = stroke("chevron", "M9.5 6l6 6-6 6")
+    val Plus = stroke("plus", "M12 5v14M5 12h14")
+    val Minus = stroke("minus", "M5 12h14")
     val Shuffle = stroke("shuffle", "M4 7h3.5c4.5 0 4.5 10 9 10H20M4 17h3.5c1.6 0 2.6-1.3 3.4-3M13.1 10c.8-1.7 1.8-3 3.4-3H20M17.5 4.5L20 7l-2.5 2.5M17.5 14.5L20 17l-2.5 2.5")
 
     private fun stroke(name: String, vararg paths: String): ImageVector =
