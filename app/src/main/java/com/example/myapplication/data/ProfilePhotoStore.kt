@@ -48,7 +48,13 @@ class ProfilePhotoStore(private val context: Context) {
         val square = Bitmap.createBitmap(
             decoded, (decoded.width - side) / 2, (decoded.height - side) / 2, side, side, matrix, true,
         )
-        file.outputStream().use { square.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+        // Write to a temp file, then rename: readers see the old photo or the new one, never half of one.
+        val tmp = File(context.filesDir, "profile.jpg.tmp")
+        tmp.outputStream().use { square.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+        if (!tmp.renameTo(file)) {
+            tmp.delete()
+            return null
+        }
         square
     }.getOrNull()
 

@@ -13,6 +13,9 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -51,17 +54,26 @@ object HeatmapMetrics {
      * push the last column past the card edge.
      */
     fun grid(cardWidth: Dp, minCell: Dp = MinCell): Pair<Int, Dp> {
-        val avail = cardWidth - Padding * 2 - DayLabelWidth - Gap - 2.dp
-        val weeks = ((avail + Gap) / (minCell + Gap)).toInt().coerceIn(4, 53)
-        val cell = ((avail - Gap * (weeks - 1)) / weeks).value.toInt().dp
+        val avail = (cardWidth - Padding * 2 - DayLabelWidth - Gap - 2.dp).coerceAtLeast(0.dp)
+        // At least one week; in very narrow windows (split screen) cells shrink but never go below 1dp.
+        val weeks = ((avail + Gap) / (minCell + Gap)).toInt().coerceIn(1, 53)
+        val cell = ((avail - Gap * (weeks - 1)) / weeks).value.toInt().coerceAtLeast(1).dp
         return weeks to cell
     }
 
-    /** Total card height for a given cell size. */
-    fun cardHeight(cell: Dp, showLegend: Boolean = true): Dp =
-        Padding * 2 + 16.dp /* months */ + Gap + cell * 7 + Gap * 6 +
-            (if (showLegend) 12.dp + 16.dp else 0.dp)
+    /**
+     * Total card height for a given cell size. [labelLine] is the height of one
+     * line of label text (month names, legend), which grows with the font scale.
+     */
+    fun cardHeight(cell: Dp, labelLine: Dp, showLegend: Boolean = true): Dp =
+        Padding * 2 + labelLine /* months */ + Gap + cell * 7 + Gap * 6 +
+            (if (showLegend) 12.dp + labelLine else 0.dp)
 }
+
+/** Height of one line of labelMedium text at the current font scale (at least 16dp). */
+@Composable
+fun labelLineHeight(): Dp =
+    with(LocalDensity.current) { MaterialTheme.typography.labelMedium.lineHeight.toDp() }.coerceAtLeast(16.dp)
 
 private fun level(count: Int): Int = when {
     count <= 0 -> 0
@@ -94,6 +106,7 @@ fun CheckInHeatmap(
 ) {
     val c = RepTheme.colors
     val heat = RepTheme.accents.brand.heat
+    val labelLine = labelLineHeight()
     val todayKey = dayKey(Calendar.getInstance())
     val columns = remember(weeks, todayKey, weekStartsSunday) { buildWeeks(weeks, weekStartsSunday) }
     val monthFormat = remember { SimpleDateFormat("MMM", Locale.getDefault()) }
@@ -110,7 +123,7 @@ fun CheckInHeatmap(
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .height(16.dp)
+                    .height(labelLine)
                     .padding(start = HeatmapMetrics.DayLabelWidth + HeatmapMetrics.Gap),
             ) {
                 monthLabels(columns).forEach { (i, month) ->
@@ -133,7 +146,15 @@ fun CheckInHeatmap(
                 ) {
                     dayLabels.forEach { label ->
                         Box(Modifier.height(cell), contentAlignment = Alignment.CenterStart) {
-                            Text(label, style = MaterialTheme.typography.labelSmall, color = c.inkMuted)
+                            // Unbounded so the letter isn't clipped when cells are smaller than
+                            // the text line; labels sit on every other row, so they never overlap.
+                            Text(
+                                label,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = c.inkMuted,
+                                softWrap = false,
+                                modifier = Modifier.wrapContentHeight(unbounded = true),
+                            )
                         }
                     }
                 }
@@ -168,7 +189,7 @@ fun CheckInHeatmap(
                     horizontalArrangement = Arrangement.spacedBy(HeatmapMetrics.Gap),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(16.dp),
+                        .height(labelLine),
                 ) {
                     Spacer(Modifier.weight(1f))
                     Text("Less", style = MaterialTheme.typography.labelMedium, color = c.inkMuted)

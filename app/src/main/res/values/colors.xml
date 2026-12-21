@@ -7,5 +7,7 @@
     <color name="teal_700">#FF018786</color>
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
-    <color name="rep_bg">#FF0A0A0B</color>
+    <!-- Launch window background. Light here, dark in values-night; on Android 12+ the app
+         tells the system its chosen mode, so the launch screen picks the right one. -->
+    <color name="rep_window_bg">#FFF4F4F5</color>
 </resources>

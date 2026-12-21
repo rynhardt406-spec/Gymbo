@@ -23,7 +23,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -57,10 +61,14 @@ fun ProfileSheet(
     val brand = RepTheme.accents.brand
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
-    // Animate the sheet away, then run the action.
+    // Animate the sheet away, then run the action. Taps after the first are ignored,
+    // so a quick double tap can't launch the picker or open Settings twice.
+    var closing by remember { mutableStateOf(false) }
     val closeThen = { action: () -> Unit ->
-        scope.launch { state.hide() }.invokeOnCompletion { onDismiss(); action() }
-        Unit
+        if (!closing) {
+            closing = true
+            scope.launch { state.hide() }.invokeOnCompletion { onDismiss(); action() }
+        }
     }
 
     ModalBottomSheet(

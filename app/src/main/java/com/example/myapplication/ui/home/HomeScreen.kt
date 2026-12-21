@@ -37,7 +37,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.coerceIn
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.example.myapplication.data.dayKey
 import com.example.myapplication.ui.components.Avatar
@@ -52,8 +54,6 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
-private val HeaderHeight = 84.dp
-private val CompactHeaderHeight = 64.dp
 private val AvatarSize = 48.dp
 private const val CardCount = 4
 private val CardGap = 12.dp
@@ -62,6 +62,8 @@ private val BottomPad = 16.dp
 @Composable
 fun HomeScreen(
     checkIns: Map<String, Int>,
+    /** Today's date key; changing it (e.g. at midnight) refreshes the header. */
+    today: String,
     photo: ImageBitmap?,
     name: String,
     showSetupHint: Boolean,
@@ -75,7 +77,7 @@ fun HomeScreen(
 ) {
     val c = RepTheme.colors
     val accents = RepTheme.accents
-    val (weekday, date) = remember {
+    val (weekday, date) = remember(today) {
         val now = Date()
         SimpleDateFormat("EEEE", Locale.getDefault()).format(now) to
             SimpleDateFormat("d MMMM yyyy", Locale.getDefault()).format(now)
@@ -90,14 +92,24 @@ fun HomeScreen(
         // Fit everything on one screen: cards shrink first (down to 56dp), and on
         // tall screens spare height goes into bigger heatmap squares.
         // Scroll is only a fallback for very small screens.
+        // Header and label heights come from the text styles, so they grow with the font scale.
+        val density = LocalDensity.current
+        val type = MaterialTheme.typography
+        val headerText = with(density) { type.headlineMedium.lineHeight.toDp() + 2.dp + type.labelMedium.lineHeight.toDp() }
+            .coerceAtLeast(AvatarSize)
+        val headerPadding = 4.dp + 12.dp
+        val headerHeightNormal = headerText + headerPadding + 16.dp
+        val headerHeightCompact = headerText + headerPadding
+        val labelLine = labelLineHeight()
+
         val heatWidth = maxWidth - 32.dp
         val others = StreakWidgetHeight + CardGap * (CardCount + 1) + BottomPad
         val (_, normalMinCell) = HeatmapMetrics.grid(heatWidth)
         // Compact mode for short screens: smaller header, 48dp cards, smaller squares, no legend.
-        val compact = maxHeight - HeaderHeight - others - HeatmapMetrics.cardHeight(normalMinCell) < 56.dp * CardCount
-        val headerHeight = if (compact) CompactHeaderHeight else HeaderHeight
+        val compact = maxHeight - headerHeightNormal - others - HeatmapMetrics.cardHeight(normalMinCell, labelLine) < 56.dp * CardCount
+        val headerHeight = if (compact) headerHeightCompact else headerHeightNormal
         val minCell = if (compact) HeatmapMetrics.grid(heatWidth, HeatmapMetrics.CompactMinCell).second else normalMinCell
-        val heatMin = HeatmapMetrics.cardHeight(minCell, showLegend = !compact)
+        val heatMin = HeatmapMetrics.cardHeight(minCell, labelLine, showLegend = !compact)
         val fixed = maxHeight - headerHeight - others
         val cardHeight = ((fixed - heatMin) / CardCount).coerceIn(if (compact) 48.dp else 56.dp, 88.dp)
         val spare = fixed - cardHeight * CardCount - heatMin
@@ -261,7 +273,7 @@ private fun HomeScreenPreview() {
     }
     MyApplicationTheme {
         HomeScreen(
-            checkIns = sample, photo = null, name = "", showSetupHint = true, weekStartsSunday = false,
+            checkIns = sample, today = dayKey(Calendar.getInstance()), photo = null, name = "", showSetupHint = true, weekStartsSunday = false,
             onProfile = {}, onGym = {}, onRecords = {}, onDiet = {}, onHistory = {},
         )
     }

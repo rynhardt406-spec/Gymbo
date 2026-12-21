@@ -1,5 +1,21 @@
 package com.example.myapplication
 
+import kotlinx.coroutines.delay
+import java.util.Calendar
+import com.example.myapplication.ui.theme.LightRepColors
+import com.example.myapplication.ui.theme.DarkRepColors
+import com.example.myapplication.ui.theme.AmoledRepColors
+import com.example.myapplication.data.dayKey
+import com.example.myapplication.data.ProfilePhotoViewModel
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.Lifecycle
+import androidx.compose.ui.graphics.toArgb
+import androidx.activity.viewModels
+import android.os.SystemClock
+import android.os.Build
+import android.graphics.drawable.ColorDrawable
+import android.content.res.Configuration
+import android.app.UiModeManager
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
@@ -19,10 +35,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.lifecycle.lifecycleScope
 import com.example.myapplication.data.CheckInStore
-import com.example.myapplication.data.ProfilePhotoStore
 import com.example.myapplication.data.Settings
 import com.example.myapplication.data.SettingsStore
 import com.example.myapplication.data.ThemeMode
@@ -36,18 +50,27 @@ import com.example.myapplication.ui.theme.RepTheme
 import com.example.myapplication.ui.theme.accents
 import androidx.compose.runtime.mutableLongStateOf
 import kotlin.random.Random
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     private lateinit var checkInStore: CheckInStore
     private lateinit var settingsStore: SettingsStore
-    private lateinit var photoStore: ProfilePhotoStore
+    private val photoModel: ProfilePhotoViewModel by viewModels()
 
     private var checkIns by mutableStateOf(emptyMap<String, Int>())
     private var settings by mutableStateOf(Settings())
-    private var photo by mutableStateOf<ImageBitmap?>(null)
+
+    /** Today's date key. Updated on resume and at midnight so the header and heatmap roll over. */
+    private var today by mutableStateOf(todayKey())
+
+    /** Day of the last recorded open, so the first time the app is in front on a new day counts. */
+    private var lastRecordedDay: String? = null
+
+    /** When the app last left the screen, to tell a real return from a quick unlock. */
+    private var stoppedAt = 0L
+
+    /** True while our own photo picker is showing; coming back from it isn't a new open. */
+    private var pickerOpen = false
 
     /** Picks the colours for the Random theme: new on every launch, kept across rotation. */
     private var randomSeed by mutableLongStateOf(0L)
@@ -56,32 +79,37 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         checkInStore = CheckInStore(this)
         settingsStore = SettingsStore(this)
-        photoStore = ProfilePhotoStore(this)
+        settings = settingsStore.load()
+        // The system persists this; re-applying the same value on a cold start is a no-op.
+        if (savedInstanceState == null) applyNightMode(settings.themeMode)
 
         // A fresh launch counts as an open; a rotation (saved state present) does not.
-        if (savedInstanceState == null) checkInStore.recordOpen()
-        checkIns = checkInStore.counts()
-        settings = settingsStore.load()
+        if (savedInstanceState == null) {
+            recordOpen()
+        } else {
+            lastRecordedDay = savedInstanceState.getString(KEY_LAST_DAY)
+            checkIns = checkInStore.counts()
+        }
         randomSeed = savedInstanceState?.getLong(KEY_SEED) ?: Random.nextLong()
+
+        // Edge-to-edge and the window colour are set before the first frame, from the saved
+        // theme, so there's no flash of the wrong background or system bars.
+        applySystemBars(isDark(settings.themeMode, systemDark()))
+
+        // While the app is on screen, roll over to the new day at midnight.
         lifecycleScope.launch {
-            photo = withContext(Dispatchers.IO) { photoStore.load() }?.asImageBitmap()
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                while (true) {
+                    delay(millisUntilMidnight() + 1_000)
+                    onNewDayIfNeeded()
+                }
+            }
         }
 
         setContent {
-            val dark = when (settings.themeMode) {
-                ThemeMode.System -> isSystemInDarkTheme()
-                ThemeMode.Light -> false
-                ThemeMode.Dark -> true
-            }
-            // Status and navigation bar icons follow the app theme, not just the system.
-            LaunchedEffect(dark) {
-                val style = if (dark) {
-                    SystemBarStyle.dark(Color.TRANSPARENT)
-                } else {
-                    SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
-                }
-                enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
-            }
+            val dark = isDark(settings.themeMode, isSystemInDarkTheme())
+            // Later theme changes (from Settings) update the bars and window colour too.
+            LaunchedEffect(dark, settings.amoled) { applySystemBars(dark) }
             MyApplicationTheme(
                 darkTheme = dark,
                 amoled = settings.amoled,
@@ -91,10 +119,15 @@ class MainActivity : ComponentActivity() {
                 RepApp(
                     checkIns = checkIns,
                     settings = settings,
-                    photo = photo,
+                    today = today,
+                    photo = photoModel.photo,
                     onSettingsChange = ::updateSettings,
-                    onPhotoPicked = ::savePhoto,
-                    onRemovePhoto = ::removePhoto,
+                    onPickerLaunched = { pickerOpen = true },
+                    onPhotoPicked = { uri ->
+                        pickerOpen = false
+                        if (uri != null) photoModel.save(uri)
+                    },
+                    onRemovePhoto = photoModel::remove,
                     onClearHistory = ::clearHistory,
                     onShuffleColors = { randomSeed = Random.nextLong() },
                 )
@@ -105,32 +138,79 @@ class MainActivity : ComponentActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putLong(KEY_SEED, randomSeed)
+        outState.putString(KEY_LAST_DAY, lastRecordedDay)
     }
 
-    // Coming back to the app from the background (same activity) is also an open.
+    override fun onStop() {
+        super.onStop()
+        stoppedAt = SystemClock.elapsedRealtime()
+    }
+
+    // Coming back after real time away counts as a new open. Returning from our own photo
+    // picker, or a quick screen-off/unlock, does not.
     override fun onRestart() {
         super.onRestart()
+        val away = SystemClock.elapsedRealtime() - stoppedAt
+        if (!pickerOpen && away >= MIN_AWAY_MS) recordOpen()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        onNewDayIfNeeded()
+    }
+
+    /** Records the first open of a new day (e.g. the app was left open past midnight). */
+    private fun onNewDayIfNeeded() {
+        val now = todayKey()
+        if (now != today) today = now
+        if (lastRecordedDay != now) recordOpen()
+    }
+
+    private fun recordOpen() {
         checkInStore.recordOpen()
+        lastRecordedDay = todayKey()
+        today = lastRecordedDay!!
         checkIns = checkInStore.counts()
     }
 
     private fun updateSettings(new: Settings) {
+        val modeChanged = new.themeMode != settings.themeMode
         settings = new
         settingsStore.save(new)
+        if (modeChanged) applyNightMode(new.themeMode)
     }
 
-    private fun savePhoto(uri: Uri) {
-        lifecycleScope.launch {
-            val saved = withContext(Dispatchers.IO) { photoStore.save(uri) }
-            if (saved != null) photo = saved.asImageBitmap()
+    private fun systemDark(): Boolean =
+        (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+
+    private fun applySystemBars(dark: Boolean) {
+        val style = if (dark) {
+            SystemBarStyle.dark(Color.TRANSPARENT)
+        } else {
+            SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
         }
+        enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+        val bg = when {
+            !dark -> LightRepColors.bg
+            settings.amoled -> AmoledRepColors.bg
+            else -> DarkRepColors.bg
+        }
+        window.setBackgroundDrawable(ColorDrawable(bg.toArgb()))
     }
 
-    private fun removePhoto() {
-        lifecycleScope.launch {
-            withContext(Dispatchers.IO) { photoStore.delete() }
-            photo = null
+    /**
+     * On Android 12+, tells the system which mode the app uses so the launch screen
+     * (drawn before any app code runs) already has the right background colour.
+     */
+    private fun applyNightMode(mode: ThemeMode) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        val manager = getSystemService(UiModeManager::class.java) ?: return
+        val wanted = when (mode) {
+            ThemeMode.System -> UiModeManager.MODE_NIGHT_AUTO
+            ThemeMode.Light -> UiModeManager.MODE_NIGHT_NO
+            ThemeMode.Dark -> UiModeManager.MODE_NIGHT_YES
         }
+        manager.setApplicationNightMode(wanted)
     }
 
     private fun clearHistory() {
@@ -140,7 +220,28 @@ class MainActivity : ComponentActivity() {
 
     private companion object {
         const val KEY_SEED = "random_seed"
+        const val KEY_LAST_DAY = "last_recorded_day"
+
+        /** Time away after which coming back counts as a new open. */
+        const val MIN_AWAY_MS = 5 * 60 * 1000L
     }
+}
+
+private fun todayKey(): String = dayKey(Calendar.getInstance())
+
+private fun isDark(mode: ThemeMode, systemDark: Boolean) = when (mode) {
+    ThemeMode.System -> systemDark
+    ThemeMode.Light -> false
+    ThemeMode.Dark -> true
+}
+
+private fun millisUntilMidnight(): Long {
+    val now = Calendar.getInstance()
+    val midnight = (now.clone() as Calendar).apply {
+        add(Calendar.DAY_OF_MONTH, 1)
+        set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+    }
+    return midnight.timeInMillis - now.timeInMillis
 }
 
 private enum class Destination { Home, Gym, Records, Diet, History, Settings }
@@ -149,9 +250,11 @@ private enum class Destination { Home, Gym, Records, Diet, History, Settings }
 private fun RepApp(
     checkIns: Map<String, Int>,
     settings: Settings,
+    today: String,
     photo: ImageBitmap?,
     onSettingsChange: (Settings) -> Unit,
-    onPhotoPicked: (Uri) -> Unit,
+    onPickerLaunched: () -> Unit,
+    onPhotoPicked: (Uri?) -> Unit,
     onRemovePhoto: () -> Unit,
     onClearHistory: () -> Unit,
     onShuffleColors: () -> Unit,
@@ -163,9 +266,10 @@ private fun RepApp(
 
     // System photo picker: no storage permission needed.
     val pickPhoto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) onPhotoPicked(uri)
+        onPhotoPicked(uri)
     }
     val launchPicker = {
+        onPickerLaunched()
         pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
     }
     val openSettings = {
@@ -177,6 +281,7 @@ private fun RepApp(
     when (destination) {
         Destination.Home -> HomeScreen(
             checkIns = checkIns,
+            today = today,
             photo = photo,
             name = settings.name,
             showSetupHint = !settings.settingsVisited,

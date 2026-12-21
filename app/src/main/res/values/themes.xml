@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 
-    <!-- Dark window background (Rep bg) so there's no white flash before Compose draws. -->
+    <!-- Window background follows light/dark (see rep_window_bg); MainActivity then sets the
+         exact colour for the chosen theme before the first frame. -->
     <style name="Theme.MyApplication" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">@color/rep_bg</item>
+        <item name="android:windowBackground">@color/rep_window_bg</item>
     </style>
 </resources>
