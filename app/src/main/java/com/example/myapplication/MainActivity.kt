@@ -2,6 +2,8 @@ package com.example.myapplication
 
 import com.example.myapplication.data.BodyStatsViewModel
 import com.example.myapplication.data.bmiResult
+import com.example.myapplication.data.dailyTargets
+import com.example.myapplication.ui.home.DietToday
 import com.example.myapplication.ui.stats.StatsScreen
 import com.example.myapplication.ui.diet.DietScreen
 import com.example.myapplication.data.FoodLogViewModel
@@ -106,11 +108,13 @@ class MainActivity : ComponentActivity() {
         // theme, so there's no flash of the wrong background or system bars.
         applySystemBars(isDark(settings.themeMode, systemDark()))
 
-        // While the app is on screen, roll over to the new day at midnight.
+        // While the app is on screen, roll over to the new day at midnight. Checked at least
+        // once a minute rather than with one long wait, so a clock or time zone change while
+        // the app is open is caught too (the home rings show today's food from this).
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 while (true) {
-                    delay(millisUntilMidnight() + 1_000)
+                    delay(minOf(millisUntilMidnight() + 1_000, 60_000L))
                     onNewDayIfNeeded()
                 }
             }
@@ -307,6 +311,17 @@ private fun RepApp(
             showSetupHint = !settings.settingsVisited,
             weekStartsSunday = settings.weekStartsSunday,
             bmi = stats.stats.bmiResult(),
+            diet = run {
+                val eaten = food.on(today)
+                val goals = dailyTargets(stats.stats, settings.dietGoal, settings.activity, settings.customKcal, settings.customProteinG)
+                DietToday(
+                    eatenKcal = eaten.sumOf { it.kcal },
+                    proteinG = eaten.sumOf { it.proteinG ?: 0.0 },
+                    calories = goals.calories,
+                    protein = goals.protein,
+                    energyUnit = settings.energyUnit,
+                )
+            },
             onProfile = { showProfile = true },
             onGym = { destination = Destination.Gym },
             onRecords = { destination = Destination.Records },
@@ -326,6 +341,9 @@ private fun RepApp(
             energyUnit = settings.energyUnit,
             onGoal = { onSettingsChange(settings.copy(dietGoal = it)) },
             onActivity = { onSettingsChange(settings.copy(activity = it)) },
+            customKcal = settings.customKcal,
+            customProteinG = settings.customProteinG,
+            onCustomGoal = { kcal, g -> onSettingsChange(settings.copy(customKcal = kcal, customProteinG = g)) },
             onOpenStats = {
                 statsReturnsTo = Destination.Diet
                 destination = Destination.Stats

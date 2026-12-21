@@ -111,3 +111,50 @@ fun proteinTarget(kg: Double, cm: Double, goal: DietGoal): ProteinTarget {
 }
 
 private fun round5(x: Double): Int = (x / 5).roundToInt() * 5
+
+/** A daily protein range in grams, low to high (equal for a single custom goal). */
+data class GramRange(val low: Int, val high: Int)
+
+/**
+ * The goals the food tracker and home rings measure against: the user's own custom goal
+ * where they set one, otherwise the recommendation. Either may be null when there's no
+ * custom goal and Personal stats doesn't have what the recommendation needs.
+ */
+data class DailyTargets(
+    val calories: CalorieRange?,
+    val protein: GramRange?,
+    /** The recommendation, for showing alongside a custom goal. */
+    val recommended: CalorieTargets?,
+    val recommendedProtein: ProteinTarget?,
+    /** True when [calories] / [protein] are the user's own goal rather than the recommendation. */
+    val customCalories: Boolean,
+    val customProtein: Boolean,
+)
+
+fun dailyTargets(
+    stats: BodyStats,
+    goal: DietGoal,
+    activity: ActivityLevel,
+    customKcal: Int?,
+    customProteinG: Int?,
+): DailyTargets {
+    val kg = stats.latestWeight?.value
+    val cm = stats.heightCm
+    val age = stats.age
+    val sex = stats.sex
+    // Protein only needs weight and height, so it can show before age and sex are set.
+    val protein = if (kg != null && cm != null) proteinTarget(kg, cm, goal) else null
+    val calories = if (kg != null && cm != null && age != null && sex != null) {
+        calorieTargets(kg, cm, age, sex, activity, goal)
+    } else {
+        null
+    }
+    return DailyTargets(
+        calories = customKcal?.let { CalorieRange(it, it) } ?: calories?.range,
+        protein = customProteinG?.let { GramRange(it, it) } ?: protein?.let { GramRange(it.lowG, it.highG) },
+        recommended = calories,
+        recommendedProtein = protein,
+        customCalories = customKcal != null,
+        customProtein = customProteinG != null,
+    )
+}

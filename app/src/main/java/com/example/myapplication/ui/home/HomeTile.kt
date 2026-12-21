@@ -80,22 +80,7 @@ fun HomeTileContent(
 ) {
     val c = RepTheme.colors
     Column(Modifier.fillMaxSize().padding(if (compact) CompactPadding else TilePadding)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier.size(BadgeSize).background(badgeFill, CircleShape),
-            ) {
-                Icon(icon, contentDescription = null, tint = badgeOn, modifier = Modifier.size(16.dp))
-            }
-            Spacer(Modifier.width(8.dp))
-            Text(
-                if (compact) footer else label.uppercase(),
-                style = MaterialTheme.typography.labelMedium,
-                color = c.inkMuted,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
+        TileBadgeRow(icon, badgeFill, badgeOn, if (compact) footer else label.uppercase())
         Spacer(Modifier.height(if (compact) 6.dp else 8.dp))
         ValueWithUnit(value, valueStyle(compact), valueColor, unit)
         Spacer(Modifier.height(if (compact) 8.dp else 10.dp))
@@ -112,6 +97,30 @@ fun HomeTileContent(
         )
     }
 }
+
+/** The top row of a bottom tile: a round icon badge and a one-line label. */
+@Composable
+internal fun TileBadgeRow(icon: ImageVector, badgeFill: Color, badgeOn: Color, text: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.size(BadgeSize).background(badgeFill, CircleShape),
+        ) {
+            Icon(icon, contentDescription = null, tint = badgeOn, modifier = Modifier.size(16.dp))
+        }
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text,
+            style = MaterialTheme.typography.labelMedium,
+            color = RepTheme.colors.inkMuted,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/** Padding inside a bottom tile. */
+internal fun tilePadding(compact: Boolean) = if (compact) CompactPadding else TilePadding
 
 /**
  * A big number with a smaller unit after it, sharing a baseline. If both don't fit the
