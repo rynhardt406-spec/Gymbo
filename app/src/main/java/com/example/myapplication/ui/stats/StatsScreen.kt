@@ -731,7 +731,7 @@ private fun BirthDateDialog(initialUtc: Long?, onDismiss: () -> Unit, onSave: (L
     }
 }
 
-private fun formatHeight(cm: Double, unit: WeightUnit): String =
+internal fun formatHeight(cm: Double, unit: WeightUnit): String =
     if (unit == WeightUnit.Lb) {
         val (ft, inch) = toFeetInches(cm)
         "$ft′ ${formatNumber(inch)}″"

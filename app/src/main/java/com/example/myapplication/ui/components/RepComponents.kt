@@ -1,5 +1,7 @@
 package com.example.myapplication.ui.components
 
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -119,10 +121,15 @@ fun <T> SegmentedControl(
                     Icon(it, contentDescription = null, tint = if (isSelected) c.ink else c.inkMuted, modifier = Modifier.size(18.dp))
                     Box(Modifier.size(6.dp))
                 }
-                Text(
+                // Shrinks to fit rather than clipping, e.g. "Maintenance" at large font sizes.
+                val style = MaterialTheme.typography.labelLarge
+                BasicText(
                     label,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = if (isSelected) c.ink else c.inkMuted,
+                    style = style.copy(color = if (isSelected) c.ink else c.inkMuted),
+                    maxLines = 1,
+                    softWrap = false,
+                    autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = style.fontSize, stepSize = 0.5.sp),
+                    modifier = Modifier.padding(horizontal = 4.dp),
                 )
             }
         }

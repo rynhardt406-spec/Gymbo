@@ -3,6 +3,8 @@ package com.example.myapplication
 import com.example.myapplication.data.BodyStatsViewModel
 import com.example.myapplication.data.bmiResult
 import com.example.myapplication.ui.stats.StatsScreen
+import com.example.myapplication.ui.diet.DietScreen
+import com.example.myapplication.data.FoodLogViewModel
 import com.example.myapplication.data.PersonalRecordsViewModel
 import com.example.myapplication.ui.records.PersonalRecordsScreen
 import kotlinx.coroutines.delay
@@ -63,6 +65,7 @@ class MainActivity : ComponentActivity() {
     private val photoModel: ProfilePhotoViewModel by viewModels()
     private val recordsModel: PersonalRecordsViewModel by viewModels()
     private val statsModel: BodyStatsViewModel by viewModels()
+    private val foodModel: FoodLogViewModel by viewModels()
 
     private var checkIns by mutableStateOf(emptyMap<String, Int>())
     private var settings by mutableStateOf(Settings())
@@ -130,6 +133,7 @@ class MainActivity : ComponentActivity() {
                     photo = photoModel.photo,
                     records = recordsModel,
                     stats = statsModel,
+                    food = foodModel,
                     onSettingsChange = ::updateSettings,
                     onPickerLaunched = { pickerOpen = true },
                     onPhotoPicked = { uri ->
@@ -263,6 +267,7 @@ private fun RepApp(
     photo: ImageBitmap?,
     records: PersonalRecordsViewModel,
     stats: BodyStatsViewModel,
+    food: FoodLogViewModel,
     onSettingsChange: (Settings) -> Unit,
     onPickerLaunched: () -> Unit,
     onPhotoPicked: (Uri?) -> Unit,
@@ -272,7 +277,11 @@ private fun RepApp(
 ) {
     var destination by rememberSaveable { mutableStateOf(Destination.Home) }
     var showProfile by rememberSaveable { mutableStateOf(false) }
-    BackHandler(enabled = destination != Destination.Home) { destination = Destination.Home }
+    // Personal stats can be opened from Diet; Back then returns there instead of Home.
+    var statsReturnsTo by rememberSaveable { mutableStateOf(Destination.Home) }
+    BackHandler(enabled = destination != Destination.Home) {
+        destination = if (destination == Destination.Stats) statsReturnsTo else Destination.Home
+    }
     val back = { destination = Destination.Home }
 
     // System photo picker: no storage permission needed.
@@ -302,12 +311,30 @@ private fun RepApp(
             onGym = { destination = Destination.Gym },
             onRecords = { destination = Destination.Records },
             onDiet = { destination = Destination.Diet },
-            onStats = { destination = Destination.Stats },
+            onStats = {
+                statsReturnsTo = Destination.Home
+                destination = Destination.Stats
+            },
         )
         Destination.Gym -> ComingSoonScreen("Workouts", RepIcons.Dumbbell, accents.gym.ink, back)
         Destination.Records -> PersonalRecordsScreen(records, settings.weightUnit, back)
-        Destination.Diet -> ComingSoonScreen("Diet", RepIcons.Apple, accents.diet.ink, back)
-        Destination.Stats -> StatsScreen(stats, settings.weightUnit, back)
+        Destination.Diet -> DietScreen(
+            stats = stats.stats,
+            goal = settings.dietGoal,
+            activity = settings.activity,
+            weightUnit = settings.weightUnit,
+            energyUnit = settings.energyUnit,
+            onGoal = { onSettingsChange(settings.copy(dietGoal = it)) },
+            onActivity = { onSettingsChange(settings.copy(activity = it)) },
+            onOpenStats = {
+                statsReturnsTo = Destination.Diet
+                destination = Destination.Stats
+            },
+            food = food,
+            today = today,
+            onBack = back,
+        )
+        Destination.Stats -> StatsScreen(stats, settings.weightUnit) { destination = statsReturnsTo }
         Destination.Settings -> SettingsScreen(
             settings = settings,
             photo = photo,
