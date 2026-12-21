@@ -52,6 +52,7 @@ import com.example.myapplication.data.ProteinTarget
 import com.example.myapplication.data.RecentFood
 import com.example.myapplication.ui.records.fieldColors
 import com.example.myapplication.ui.records.formatInput
+import com.example.myapplication.ui.records.formatNumber
 import com.example.myapplication.ui.records.parseNumber
 import com.example.myapplication.ui.stats.EditSheet
 import com.example.myapplication.ui.stats.NumberField
@@ -100,9 +101,9 @@ internal fun FoodTracker(
             }
         }
         val status = status(eaten, target, energyUnit)
-        Column(Modifier.clearAndSetSemantics { contentDescription = "Eaten today ${formatEnergy(eaten, energyUnit)} $unit. $status" }) {
+        Column(Modifier.clearAndSetSemantics { contentDescription = "Eaten today ${formatEnergy(eaten, energyUnit, exact = true)} $unit. $status" }) {
             Row(verticalAlignment = Alignment.Bottom) {
-                Text(formatEnergy(eaten, energyUnit), style = MaterialTheme.typography.displaySmall, color = c.ink, modifier = Modifier.alignByBaseline())
+                Text(formatEnergy(eaten, energyUnit, exact = true), style = MaterialTheme.typography.displaySmall, color = c.ink, modifier = Modifier.alignByBaseline())
                 Spacer(Modifier.width(6.dp))
                 Text(
                     "$unit eaten",
@@ -164,12 +165,30 @@ internal fun FoodTracker(
                                 color = c.inkMuted,
                             )
                         }
-                        Text("${formatEnergy(e.kcal, energyUnit)} $unit", style = MaterialTheme.typography.titleSmall, color = c.ink)
+                        Text("${formatEnergy(e.kcal, energyUnit, exact = true)} $unit", style = MaterialTheme.typography.titleSmall, color = c.ink)
                         IconButton(onClick = { onRemove(e) }) {
                             Icon(RepIcons.Trash, contentDescription = "Remove ${e.name.ifBlank { "food" }}", tint = c.inkMuted, modifier = Modifier.size(20.dp))
                         }
                     }
                 }
+            }
+        }
+        if (entries.size >= 3) {
+            // With a few foods the Add button at the top has scrolled away; offer it here too.
+            Spacer(Modifier.height(8.dp))
+            Row(
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(accent.soft)
+                    .clickable(role = Role.Button, onClick = onAdd),
+            ) {
+                Icon(RepIcons.Plus, contentDescription = null, tint = accent.ink, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Add food", style = MaterialTheme.typography.labelLarge, color = accent.ink)
             }
         }
         Spacer(Modifier.height(8.dp))
@@ -190,7 +209,7 @@ private fun rangeText(r: CalorieRange, unit: EnergyUnit): String {
 private fun status(eaten: Double, target: CalorieRange?, unit: EnergyUnit): String {
     val u = energyLabel(unit)
     if (target == null) return ""
-    val e = shownValue(eaten, unit)
+    val e = shownValue(eaten, unit, exact = true)
     val lo = shownValue(target.low.toDouble(), unit)
     val hi = shownValue(target.high.toDouble(), unit)
     val fmt = { n: Int -> java.text.NumberFormat.getIntegerInstance().format(n) }
@@ -286,12 +305,20 @@ internal fun AddFoodSheet(
     val proteinProblem = if (proteinText.isBlank()) null else proteinSpec.problem(protein, "g")?.let { "Protein: $it" }
     val value = parseNumber(amount)
     val toKcal = { v: Double -> if (kj) v / KjPerKcal else v }
+    // Protein has 4 kcal per gram, so a food can't hold more than kcal ÷ 4 grams of it.
+    // A little slack for rounding on food labels.
+    val maxProtein = value?.let { (toKcal(it) * 1.05 + 5) / 4 }
+    val impossibleProtein = if (protein != null && maxProtein != null && proteinProblem == null && protein > maxProtein) {
+        "Protein: ${formatNumber(protein)} g is more than ${formatEnergy(toKcal(value), energyUnit, exact = true)} $unit can contain (about ${maxProtein.toInt()} g at most)"
+    } else {
+        null
+    }
 
     EditSheet(
         title = "Add food",
         subtitle = null,
         accent = accent,
-        problem = spec.problem(value, unit) ?: proteinProblem,
+        problem = spec.problem(value, unit) ?: proteinProblem ?: impossibleProtein,
         onDismiss = onDismiss,
         onSave = { onSave(name.trim(), toKcal(value!!), if (proteinText.isBlank()) null else protein) },
     ) {
@@ -301,9 +328,9 @@ internal fun AddFoodSheet(
             Spacer(Modifier.height(6.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 recent.forEach { r ->
-                    val shown = if (kj) (r.kcal * KjPerKcal).roundToInt().toDouble() else r.kcal.roundToInt().toDouble()
+                    val shown = shownValue(r.kcal, energyUnit, exact = true)
                     Text(
-                        "${r.name} · ${formatEnergy(r.kcal, energyUnit)} $unit",
+                        "${r.name} · ${formatEnergy(r.kcal, energyUnit, exact = true)} $unit",
                         style = MaterialTheme.typography.labelLarge,
                         color = accent.ink,
                         maxLines = 1,
@@ -313,7 +340,7 @@ internal fun AddFoodSheet(
                             .background(accent.soft)
                             .clickable(role = Role.Button, onClickLabel = "Use ${r.name}") {
                                 name = r.name
-                                amount = formatInput(shown)
+                                amount = shown.toString()
                                 proteinText = r.proteinG?.let { formatInput(it.roundToInt().toDouble()) } ?: ""
                             }
                             .heightIn(min = 40.dp)

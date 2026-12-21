@@ -36,6 +36,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -116,19 +117,38 @@ fun DietScreen(
 
     // The day shown by the food tracker. Also rolls over at midnight while this page is open,
     // since [today] only updates when the app returns to the foreground.
+    // Checked at least once a minute, not with one long wait: Android pauses timers while the
+    // phone sleeps, and the clock or time zone can change, so a single wait can miss midnight.
     var day by remember(today) { mutableStateOf(today) }
-    LaunchedEffect(day) {
-        delay(millisUntilMidnight() + 500)
-        day = dayKey(Calendar.getInstance())
+    LaunchedEffect(today) {
+        while (true) {
+            delay(minOf(millisUntilMidnight() + 500, 60_000L))
+            val now = dayKey(Calendar.getInstance())
+            if (now != day) day = now
+        }
     }
     val todaysFood = food.on(day)
 
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    // Quick repeats (e.g. a double-tap on a bin, which lands on the row that slides up) keep
+    // every earlier undo: one Undo reverses them all, newest first.
+    val pendingUndo = remember { mutableListOf<() -> Unit>() }
+    var messageId by remember { mutableIntStateOf(0) }
     fun showUndo(message: String, undo: () -> Unit) {
+        val id = ++messageId
+        pendingUndo += undo
+        val more = pendingUndo.size - 1
         scope.launch {
             snackbar.currentSnackbarData?.dismiss()
-            if (snackbar.showSnackbar(message, actionLabel = "Undo", duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed) undo()
+            val result = snackbar.showSnackbar(
+                if (more > 0) "$message (+$more more)" else message,
+                actionLabel = "Undo",
+                duration = SnackbarDuration.Short,
+            )
+            if (id != messageId) return@launch
+            if (result == SnackbarResult.ActionPerformed) pendingUndo.asReversed().forEach { it() }
+            pendingUndo.clear()
         }
     }
     // Add sheet: survives rotation; after Save it's kept only while it animates away.
@@ -223,7 +243,7 @@ fun DietScreen(
                 closing = true
                 adding = false
                 val e = food.add(name, kcal, proteinG)
-                showUndo("${e.name.ifBlank { "Food" }} added: ${formatEnergy(e.kcal, energyUnit)} ${energyLabel(energyUnit)}") { food.remove(e.id) }
+                showUndo("${e.name.ifBlank { "Food" }} added: ${formatEnergy(e.kcal, energyUnit, exact = true)} ${energyLabel(energyUnit)}") { food.remove(e.id) }
             },
         )
     }
@@ -533,12 +553,18 @@ private fun BreakdownRow(label: String, value: String, strong: Boolean = false) 
 
 internal fun energyLabel(unit: EnergyUnit) = if (unit == EnergyUnit.Kj) "kJ" else "kcal"
 
-/** The number shown for [kcal]: whole kcal, or kJ rounded to the nearest 10. */
-internal fun shownValue(kcal: Double, unit: EnergyUnit): Int =
-    if (unit == EnergyUnit.Kj) (kcal * KjPerKcal / 10).roundToInt() * 10 else kcal.roundToInt()
+/**
+ * The number shown for [kcal]: whole kcal, or kJ. Estimates (targets, BMR) round kJ to the
+ * nearest 10; amounts the user logged are [exact] to 1 kJ, so 104 kJ shows as 104, not 100.
+ */
+internal fun shownValue(kcal: Double, unit: EnergyUnit, exact: Boolean = false): Int = when {
+    unit != EnergyUnit.Kj -> kcal.roundToInt()
+    exact -> (kcal * KjPerKcal).roundToInt()
+    else -> (kcal * KjPerKcal / 10).roundToInt() * 10
+}
 
 /** [shownValue] with grouped digits. */
-internal fun formatEnergy(kcal: Double, unit: EnergyUnit): String =
-    NumberFormat.getIntegerInstance().format(shownValue(kcal, unit))
+internal fun formatEnergy(kcal: Double, unit: EnergyUnit, exact: Boolean = false): String =
+    NumberFormat.getIntegerInstance().format(shownValue(kcal, unit, exact))
 
 private fun formatNumber2(x: Double) = String.format(java.util.Locale.getDefault(), "%.3f", x).trimEnd('0').trimEnd('.', ',')
