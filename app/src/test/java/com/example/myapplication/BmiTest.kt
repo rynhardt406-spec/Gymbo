@@ -123,6 +123,8 @@ class BmiTest {
         assertTrue(stats(Sex.Female, 15).bmiResult() is BmiResult.Child)
         assertTrue(stats(Sex.Female, 1).bmiResult() is BmiResult.TooYoung)
         assertTrue(stats(Sex.Male, 19).bmiResult() is BmiResult.Child)
+        // On the 20th birthday itself, adult ranges apply (matches the Age tile).
+        assertTrue(stats(Sex.Male, 20).bmiResult() is BmiResult.Adult)
         val adult = stats(Sex.Male, 20).bmiResult() as BmiResult.Adult
         assertEquals(20.76, adult.bmi, 0.01)
         assertTrue(adult.bodyFat != null)
@@ -132,6 +134,39 @@ class BmiTest {
     @Test fun ageOnBirthdayIsExact() {
         val s = stats(null, 30)
         assertEquals(30, s.age)
-        assertEquals(360.0, s.ageMonths!!, 1e-9)
+        assertEquals(360.0, s.ageMonths!!, 0.05)
+    }
+
+    private fun utc(y: Int, m: Int, d: Int) = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+        clear(); set(y, m - 1, d)
+    }.timeInMillis
+
+    private fun local(y: Int, m: Int, d: Int) = Calendar.getInstance().apply { clear(); set(y, m - 1, d) }
+
+    @Test fun ageMonthsNeverGoesBackwards() {
+        // Born 31 Jan: through February into March, every day adds a little.
+        val s = BodyStats(birthDateUtc = utc(2015, 1, 31))
+        var prev = -1.0
+        var day = local(2015, 2, 20)
+        repeat(40) {
+            val m = s.ageMonthsOn(day)!!
+            assertTrue("$m after $prev on ${day.time}", m > prev)
+            prev = m
+            day = (day.clone() as Calendar).apply { add(Calendar.DAY_OF_MONTH, 1) }
+        }
+    }
+
+    @Test fun ageMonthsUsesElapsedDays() {
+        // Born 15 Jan, on 14 Mar (non-leap): 58 days = 1.906 months.
+        val s = BodyStats(birthDateUtc = utc(2015, 1, 15))
+        assertEquals(58 / 30.4375, s.ageMonthsOn(local(2015, 3, 14))!!, 1e-9)
+        assertNull(s.ageMonthsOn(local(2015, 1, 14)))
+        assertEquals(0.0, s.ageMonthsOn(local(2015, 1, 15))!!, 1e-9)
+    }
+
+    @Test fun wholeYearAgeTurnsOnBirthday() {
+        val s = BodyStats(birthDateUtc = utc(2006, 12, 21))
+        assertEquals(19, s.ageOn(local(2026, 12, 20)))
+        assertEquals(20, s.ageOn(local(2026, 12, 21)))
     }
 }

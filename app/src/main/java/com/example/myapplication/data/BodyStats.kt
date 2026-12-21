@@ -20,6 +20,9 @@ import kotlin.math.sqrt
 /** One dated measurement: body weight (kg), resting heart rate (bpm) or VO2 max (ml/kg/min). */
 data class Measurement(val id: String, val time: Long, val value: Double)
 
+private const val DayMillis = 86_400_000L
+private const val DaysPerMonth = 30.4375
+
 /** Sex at birth, used where reference data differs by sex (child BMI, body fat estimate). */
 enum class Sex(val label: String) { Male("Male"), Female("Female") }
 
@@ -37,30 +40,38 @@ data class BodyStats(
     val latestRestingHr: Measurement? get() = restingHr.maxByOrNull { it.time }
     val latestVo2Max: Measurement? get() = vo2Max.maxByOrNull { it.time }
 
-    /** Age in whole years today, or null without a birth date. */
-    val age: Int? get() = ageMonths?.let { (it / 12).toInt() }
+    /** Age in whole years today (by calendar birthday), or null without a birth date. */
+    val age: Int? get() = ageOn(Calendar.getInstance())
+
+    /** Age in months today, with fractions, for child BMI percentiles. */
+    val ageMonths: Double? get() = ageMonthsOn(Calendar.getInstance())
+
+    internal fun ageOn(today: Calendar): Int? {
+        val birth = birthDateUtc ?: return null
+        val b = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply { timeInMillis = birth }
+        var years = today.get(Calendar.YEAR) - b.get(Calendar.YEAR)
+        val beforeBirthday = today.get(Calendar.MONTH) < b.get(Calendar.MONTH) ||
+            (today.get(Calendar.MONTH) == b.get(Calendar.MONTH) && today.get(Calendar.DAY_OF_MONTH) < b.get(Calendar.DAY_OF_MONTH))
+        if (beforeBirthday) years--
+        return years.takeIf { it >= 0 }
+    }
 
     /**
-     * Age today in months, with the part-month as a fraction (days into the current month
-     * over that month's length). Child BMI percentiles change month by month, so this is
-     * more precise than whole years.
+     * Days since birth divided by the average month length (30.4375 days), the way CDC's own
+     * growth-chart program computes age in months. Unlike counting calendar months, it never
+     * goes backwards and every day adds the same amount.
      */
-    val ageMonths: Double?
-        get() {
-            val birth = birthDateUtc ?: return null
-            val b = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply { timeInMillis = birth }
-            val now = Calendar.getInstance()
-            var months = (now.get(Calendar.YEAR) - b.get(Calendar.YEAR)) * 12 +
-                (now.get(Calendar.MONTH) - b.get(Calendar.MONTH))
-            var days = now.get(Calendar.DAY_OF_MONTH) - b.get(Calendar.DAY_OF_MONTH)
-            if (days < 0) {
-                months--
-                val prev = (now.clone() as Calendar).apply { add(Calendar.MONTH, -1) }
-                days += prev.getActualMaximum(Calendar.DAY_OF_MONTH)
-            }
-            if (months < 0) return null
-            return months + days / now.getActualMaximum(Calendar.DAY_OF_MONTH).toDouble()
-        }
+    internal fun ageMonthsOn(today: Calendar): Double? {
+        val birth = birthDateUtc ?: return null
+        // Today's local date as UTC midnight, to compare like with like (birth dates are UTC midnight).
+        val todayUtc = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+            clear()
+            set(today.get(Calendar.YEAR), today.get(Calendar.MONTH), today.get(Calendar.DAY_OF_MONTH))
+        }.timeInMillis
+        val days = Math.floorDiv(todayUtc - birth, DayMillis)
+        if (days < 0) return null
+        return days / DaysPerMonth
+    }
 
     /** Body mass index from the latest weight and height: kg / m². */
     val bmi: Double?
@@ -112,14 +123,16 @@ sealed interface BmiResult {
     data class TooYoung(override val bmi: Double) : BmiResult
 }
 
-/** Months at which adult BMI bands take over from the child percentiles (age 20, as CDC uses). */
-const val AdultFromMonths = 240.0
+/** Age at which adult BMI bands take over from the child percentiles (20, as CDC uses). */
+const val AdultFromYears = 20
 
 fun BodyStats.bmiResult(): BmiResult? {
     val bmi = bmi ?: return null
     val months = ageMonths
-    if (months == null || months >= AdultFromMonths) {
-        val fat = if (sex != null && age != null) estimateBodyFat(bmi, age!!, sex) else null
+    val years = age
+    // Adult ranges from the 20th birthday, judged by calendar so it matches the Age tile.
+    if (months == null || years == null || years >= AdultFromYears) {
+        val fat = if (sex != null && age != null) estimateBodyFat(bmi, years!!, sex) else null
         return BmiResult.Adult(bmi, BmiBand.ofAdult(bmi), fat)
     }
     if (months < 24) return BmiResult.TooYoung(bmi)
