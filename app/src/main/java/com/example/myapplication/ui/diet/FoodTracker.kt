@@ -217,11 +217,11 @@ internal fun calorieStatus(eaten: Double, target: CalorieRange?, unit: EnergyUni
     val hi = shownValue(target.high.toDouble(), unit)
     val fmt = { n: Int -> java.text.NumberFormat.getIntegerInstance().format(n) }
     return when {
-        // The tile is narrow: it counts to the bottom of the range, and its next line has the unit.
-        e < lo -> if (short) "${fmt(lo - e)} to go" else if (lo == hi) "${fmt(lo - e)} $u to go" else "${fmt(lo - e)}–${fmt(hi - e)} $u to go"
+        // The tile is narrow: it counts to the bottom of the range.
+        e < lo -> if (short) "${fmt(lo - e)} $u to go" else if (lo == hi) "${fmt(lo - e)} $u to go" else "${fmt(lo - e)}–${fmt(hi - e)} $u to go"
         // A single (custom) goal has no range to be "in".
         e <= hi -> if (lo == hi) "On target" else if (short) "In range" else "In your target range"
-        else -> if (short) "${fmt(e - hi)} over" else "${fmt(e - hi)} $u over your target"
+        else -> if (short) "${fmt(e - hi)} $u over" else "${fmt(e - hi)} $u over your target"
     }
 }
 

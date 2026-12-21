@@ -1,7 +1,6 @@
 package com.example.myapplication.ui.home
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.size
@@ -68,8 +67,9 @@ fun CaloriesRing(diet: DietToday, onClick: () -> Unit, compact: Boolean, modifie
     val unit = energyLabel(u)
     val eaten = formatEnergy(diet.eatenKcal, u, exact = true)
     val target = diet.calories
-    val status = if (target == null) "No target yet" else calorieStatus(diet.eatenKcal, target, u, short = true)
-    val of = if (target == null) "Set one in Diet" else "of ${rangeText(target, u)} $unit"
+    val status = if (target == null) "Set a goal in Diet" else calorieStatus(diet.eatenKcal, target, u, short = true)
+    // Not shown on the tile (kept small), but read out with it.
+    val of = if (target == null) "no target yet" else "of ${rangeText(target, u)} $unit"
     RingTile(
         icon = RepIcons.Bolt,
         accent = RepTheme.accents.diet,
@@ -79,7 +79,6 @@ fun CaloriesRing(diet: DietToday, onClick: () -> Unit, compact: Boolean, modifie
         low = target?.low?.toDouble(),
         high = target?.high?.toDouble(),
         status = status,
-        of = of,
         spoken = "Calories today $eaten $unit, $of. $status.",
         showOver = true,
         onClick = onClick,
@@ -93,8 +92,9 @@ fun CaloriesRing(diet: DietToday, onClick: () -> Unit, compact: Boolean, modifie
 fun ProteinRing(diet: DietToday, onClick: () -> Unit, compact: Boolean, modifier: Modifier = Modifier) {
     val g = diet.proteinG.roundToInt()
     val target = diet.protein
-    val status = if (target == null) "No target yet" else proteinStatus(diet.proteinG, target, short = true)
-    val of = if (target == null) "Set one in Diet" else "of ${gramText(target)} g"
+    val status = if (target == null) "Set a goal in Diet" else proteinStatus(diet.proteinG, target, short = true)
+    // Not shown on the tile (kept small), but read out with it.
+    val of = if (target == null) "no target yet" else "of ${gramText(target)} g"
     RingTile(
         icon = RepIcons.Dumbbell,
         accent = RepTheme.accents.gym,
@@ -104,7 +104,6 @@ fun ProteinRing(diet: DietToday, onClick: () -> Unit, compact: Boolean, modifier
         low = target?.low?.toDouble(),
         high = target?.high?.toDouble(),
         status = status,
-        of = of,
         spoken = "Protein today $g grams, $of. $status.",
         // A single (custom) protein goal is a minimum: going past it isn't "over".
         showOver = target != null && target.low < target.high,
@@ -128,7 +127,6 @@ private fun RingTile(
     low: Double?,
     high: Double?,
     status: String,
-    of: String,
     spoken: String,
     /** Draw a second lap for amounts past the top of the target. */
     showOver: Boolean,
@@ -168,12 +166,9 @@ private fun RingTile(
                         )
                     }
                     Spacer(Modifier.width(10.dp))
-                    // Each line gets its share of the height to shrink into, so at large font
-                    // sizes the second line isn't squeezed out by the first.
-                    Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.Center) {
-                        FitText(status, type.titleSmall.copy(color = c.ink), maxLines = 2, modifier = Modifier.weight(3f, fill = false))
-                        Spacer(Modifier.height(2.dp))
-                        FitText(of, type.labelMedium.copy(color = c.inkMuted), maxLines = 2, modifier = Modifier.weight(2f, fill = false))
+                    // Just the status: the target is on the Diet page, one tap away.
+                    Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.CenterStart) {
+                        FitText(status, type.titleSmall.copy(color = c.ink), maxLines = 2)
                     }
                 }
             }
