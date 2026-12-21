@@ -68,17 +68,18 @@ fun LogSetSheet(
     val last = exercise.entries.maxByOrNull { it.time }
 
     // Start from the last set, so logging a heavier one is a tap on "+".
-    var weightText by rememberSaveable(exercise.id) {
-        mutableStateOf(last?.let { formatInput(unit.fromKg(it.kg)) } ?: "")
-    }
+    // The field shows the last weight rounded to 0.1; if it's left as is, save the exact
+    // stored weight, so an unchanged set can't come out heavier and look like a record.
+    val prefillText = last?.let { formatInput(unit.fromKg(it.kg)) } ?: ""
+    var weightText by rememberSaveable(exercise.id) { mutableStateOf(prefillText) }
     var reps by rememberSaveable(exercise.id) { mutableIntStateOf(last?.reps ?: 5) }
     var saving by remember { mutableStateOf(false) }
 
     val weight = parseNumber(weightText)
-    val kg = weight?.let { unit.toKg(it) }
+    val kg = if (last != null && weightText == prefillText) last.kg else weight?.let { unit.toKg(it) }
     val valid = kg != null && kg > 0 && kg <= 1000 && reps in 1..MaxReps
     val preview = if (valid) PrEntry("", 0, kg!!, reps) else null
-    val beatsBest = preview != null && exercise.best.let { it == null || preview.e1rm > it.e1rm }
+    val beatsBest = preview != null && preview.beats(exercise.best)
 
     fun step(by: Double) {
         val next = ((weight ?: 0.0) + by).coerceAtLeast(0.0)
@@ -111,7 +112,7 @@ fun LogSetSheet(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     shape = RoundedCornerShape(12.dp),
                     colors = fieldColors(),
-                    modifier = Modifier.weight(1f).height(56.dp),
+                    modifier = Modifier.weight(1f).heightIn(min = 56.dp),
                 )
                 Spacer(Modifier.width(12.dp))
                 StepButton(RepIcons.Plus, "More weight") { step(unit.step) }
@@ -188,12 +189,10 @@ fun LogSetSheet(
                     .clickable(enabled = valid && !saving, role = Role.Button) {
                         // One save per sheet, even on a double tap.
                         saving = true
-                        val savedKg = kg!!
-                        val savedReps = reps
-                        scope.launch { state.hide() }.invokeOnCompletion {
-                            onDismiss()
-                            onSave(savedKg, savedReps)
-                        }
+                        // Save straight away (not after the closing animation), so rotating
+                        // mid-animation can't lose the set or reopen the sheet to save it twice.
+                        onSave(kg!!, reps)
+                        scope.launch { state.hide() }.invokeOnCompletion { onDismiss() }
                     },
             ) {
                 Text(

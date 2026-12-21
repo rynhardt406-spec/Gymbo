@@ -12,8 +12,19 @@ import java.util.UUID
 
 /** One logged set. Weight is always stored in kilograms. */
 data class PrEntry(val id: String, val time: Long, val kg: Double, val reps: Int) {
-    /** Estimated one-rep max (Epley), so sets with different reps can be compared. */
-    val e1rm: Double get() = if (reps <= 1) kg else kg * (1 + reps / 30.0)
+    /**
+     * Estimated one-rep max (Epley), so sets with different reps can be compared.
+     * Reps above [MaxEstimateReps] count as that many: the formula overestimates
+     * badly for long sets, which would let light high-rep sets beat real heavy records.
+     */
+    val e1rm: Double
+        get() {
+            val r = reps.coerceAtMost(MaxEstimateReps)
+            return if (r <= 1) kg else kg * (1 + r / 30.0)
+        }
+
+    /** True if this set's estimate beats [other] by more than rounding noise. */
+    fun beats(other: PrEntry?): Boolean = other == null || e1rm > other.e1rm + RecordTolerance
 }
 
 data class Exercise(val id: String, val name: String, val entries: List<PrEntry>) {
@@ -27,9 +38,19 @@ data class Exercise(val id: String, val name: String, val entries: List<PrEntry>
     val progression: List<PrEntry>
         get() {
             var best = Double.NEGATIVE_INFINITY
-            return entries.sortedBy { it.time }.filter { e -> (e.e1rm > best).also { if (it) best = e.e1rm } }
+            return entries.sortedBy { it.time }.filter { e ->
+                (e.e1rm > best + RecordTolerance).also { if (it) best = e.e1rm }
+            }
         }
 }
+
+const val MaxEstimateReps = 12
+
+/**
+ * Smallest gain (kg of estimated max) that counts as a new record. Weights shown in lb
+ * are rounded to 0.1 lb (≈0.045 kg), so smaller differences are just rounding.
+ */
+const val RecordTolerance = 0.05
 
 val DefaultExercises = listOf("Bench press", "Squat", "Deadlift")
 
@@ -40,21 +61,41 @@ class PrStore(context: Context) {
     fun load(): List<Exercise> {
         val raw = prefs.getString(KEY, null)
             ?: return DefaultExercises.map { Exercise(newId(), it, emptyList()) }
-        return runCatching {
-            val arr = JSONArray(raw)
-            List(arr.length()) { i ->
-                val o = arr.getJSONObject(i)
-                val entries = o.getJSONArray("entries")
-                Exercise(
-                    id = o.getString("id"),
-                    name = o.getString("name"),
-                    entries = List(entries.length()) { j ->
-                        val e = entries.getJSONObject(j)
-                        PrEntry(e.getString("id"), e.getLong("time"), e.getDouble("kg"), e.getInt("reps"))
-                    },
-                )
+        // Read each exercise and set on its own, so one bad value loses only that item.
+        var damaged = false
+        val arr = runCatching { JSONArray(raw) }.getOrNull()
+        val loaded = if (arr == null) {
+            damaged = true
+            emptyList()
+        } else {
+            (0 until arr.length()).mapNotNull { i ->
+                runCatching {
+                    val o = arr.getJSONObject(i)
+                    val entries = o.optJSONArray("entries") ?: JSONArray()
+                    Exercise(
+                        id = o.optString("id").ifEmpty { newId() },
+                        name = o.getString("name"),
+                        entries = (0 until entries.length()).mapNotNull { j ->
+                            runCatching {
+                                val e = entries.getJSONObject(j)
+                                PrEntry(
+                                    id = e.optString("id").ifEmpty { newId() },
+                                    time = e.getLong("time"),
+                                    kg = e.getDouble("kg").also { require(it > 0 && it.isFinite()) },
+                                    reps = e.getInt("reps").also { require(it > 0) },
+                                )
+                            }.onFailure { damaged = true }.getOrNull()
+                        },
+                    )
+                }.onFailure { damaged = true }.getOrNull()
             }
-        }.getOrElse { DefaultExercises.map { Exercise(newId(), it, emptyList()) } }
+        }
+        // Keep an untouched copy of anything that couldn't be read, so the next save
+        // never destroys it. Only the first damaged copy is kept.
+        if (damaged && !prefs.contains(BACKUP_KEY)) {
+            prefs.edit().putString(BACKUP_KEY, raw).apply()
+        }
+        return loaded
     }
 
     fun save(exercises: List<Exercise>) {
@@ -71,6 +112,7 @@ class PrStore(context: Context) {
 
     private companion object {
         const val KEY = "exercises"
+        const val BACKUP_KEY = "exercises_unreadable_backup"
     }
 }
 
@@ -135,7 +177,7 @@ class PersonalRecordsViewModel(app: Application) : AndroidViewModel(app) {
     fun logSet(exerciseId: String, kg: Double, reps: Int): LogResult? {
         val ex = exercises.firstOrNull { it.id == exerciseId } ?: return null
         val entry = PrEntry(newId(), System.currentTimeMillis(), kg, reps)
-        val isNewBest = ex.best.let { it == null || entry.e1rm > it.e1rm }
+        val isNewBest = entry.beats(ex.best)
         update(exercises.map { if (it.id == exerciseId) it.copy(entries = it.entries + entry) else it })
         selectedId = exerciseId
         return LogResult(ex.name, entry, isNewBest)

@@ -86,6 +86,9 @@ fun PersonalRecordsScreen(
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
     var logForId by rememberSaveable { mutableStateOf<String?>(null) }
+    // After Save the sheet is still animating away. It's kept on screen through this
+    // (not saved) state, so after a rotation it doesn't come back.
+    var closingId by remember { mutableStateOf<String?>(null) }
 
     // Undo replaces a confirmation dialog: removing is one tap, and a mistake is one tap to fix.
     // A new message replaces the old one, so its undo is kept too: after two quick removals
@@ -189,14 +192,19 @@ fun PersonalRecordsScreen(
         }
     }
 
-    val logFor = exercises.firstOrNull { it.id == logForId }
+    val logFor = exercises.firstOrNull { it.id == (logForId ?: closingId) }
     if (logFor != null) {
         LogSetSheet(
             exercise = logFor,
             unit = unit,
             accent = accent,
-            onDismiss = { logForId = null },
+            onDismiss = {
+                logForId = null
+                closingId = null
+            },
             onSave = { kg, reps ->
+                closingId = logFor.id
+                logForId = null
                 model.logSet(logFor.id, kg, reps)?.let { result ->
                     val set = formatSet(result.entry, unit)
                     val message = if (result.isNewBest) "New PR: ${result.exerciseName} $set" else "Set logged: $set"
