@@ -1,5 +1,8 @@
 package com.example.myapplication.ui.settings
 
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -471,10 +474,14 @@ private fun Swatch(theme: ColorTheme, isSelected: Boolean, onClick: () -> Unit, 
             }
         }
         Spacer(Modifier.height(6.dp))
-        Text(
+        // One line, shrinking to fit: "Random" wrapped to "Rando / m" at large font sizes.
+        val style = MaterialTheme.typography.labelMedium
+        BasicText(
             theme.label(),
-            style = MaterialTheme.typography.labelMedium,
-            color = if (isSelected) c.ink else c.inkMuted,
+            style = style.copy(color = if (isSelected) c.ink else c.inkMuted),
+            maxLines = 1,
+            softWrap = false,
+            autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = style.fontSize, stepSize = 0.5.sp),
         )
     }
 }

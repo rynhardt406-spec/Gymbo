@@ -2,7 +2,11 @@ package com.example.myapplication
 
 import com.example.myapplication.data.BodyStatsViewModel
 import com.example.myapplication.data.bmiResult
+import com.example.myapplication.data.dailyTargets
+import com.example.myapplication.ui.home.DietToday
 import com.example.myapplication.ui.stats.StatsScreen
+import com.example.myapplication.ui.diet.DietScreen
+import com.example.myapplication.data.FoodLogViewModel
 import com.example.myapplication.data.PersonalRecordsViewModel
 import com.example.myapplication.ui.records.PersonalRecordsScreen
 import kotlinx.coroutines.delay
@@ -36,6 +40,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -63,6 +68,7 @@ class MainActivity : ComponentActivity() {
     private val photoModel: ProfilePhotoViewModel by viewModels()
     private val recordsModel: PersonalRecordsViewModel by viewModels()
     private val statsModel: BodyStatsViewModel by viewModels()
+    private val foodModel: FoodLogViewModel by viewModels()
 
     private var checkIns by mutableStateOf(emptyMap<String, Int>())
     private var settings by mutableStateOf(Settings())
@@ -103,11 +109,13 @@ class MainActivity : ComponentActivity() {
         // theme, so there's no flash of the wrong background or system bars.
         applySystemBars(isDark(settings.themeMode, systemDark()))
 
-        // While the app is on screen, roll over to the new day at midnight.
+        // While the app is on screen, roll over to the new day at midnight. Checked at least
+        // once a minute rather than with one long wait, so a clock or time zone change while
+        // the app is open is caught too (the home rings show today's food from this).
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 while (true) {
-                    delay(millisUntilMidnight() + 1_000)
+                    delay(minOf(millisUntilMidnight() + 1_000, 60_000L))
                     onNewDayIfNeeded()
                 }
             }
@@ -130,6 +138,7 @@ class MainActivity : ComponentActivity() {
                     photo = photoModel.photo,
                     records = recordsModel,
                     stats = statsModel,
+                    food = foodModel,
                     onSettingsChange = ::updateSettings,
                     onPickerLaunched = { pickerOpen = true },
                     onPhotoPicked = { uri ->
@@ -263,6 +272,7 @@ private fun RepApp(
     photo: ImageBitmap?,
     records: PersonalRecordsViewModel,
     stats: BodyStatsViewModel,
+    food: FoodLogViewModel,
     onSettingsChange: (Settings) -> Unit,
     onPickerLaunched: () -> Unit,
     onPhotoPicked: (Uri?) -> Unit,
@@ -272,7 +282,11 @@ private fun RepApp(
 ) {
     var destination by rememberSaveable { mutableStateOf(Destination.Home) }
     var showProfile by rememberSaveable { mutableStateOf(false) }
-    BackHandler(enabled = destination != Destination.Home) { destination = Destination.Home }
+    // Personal stats can be opened from Diet; Back then returns there instead of Home.
+    var statsReturnsTo by rememberSaveable { mutableStateOf(Destination.Home) }
+    BackHandler(enabled = destination != Destination.Home) {
+        destination = if (destination == Destination.Stats) statsReturnsTo else Destination.Home
+    }
     val back = { destination = Destination.Home }
 
     // System photo picker: no storage permission needed.
@@ -289,6 +303,9 @@ private fun RepApp(
     }
 
     val accents = RepTheme.accents
+    // The latest settings, for callbacks that can run later than the screen that made them
+    // (e.g. Undo on a snackbar): copying a stale [settings] would undo any change made since.
+    val currentSettings by rememberUpdatedState(settings)
     when (destination) {
         Destination.Home -> HomeScreen(
             checkIns = checkIns,
@@ -298,16 +315,48 @@ private fun RepApp(
             showSetupHint = !settings.settingsVisited,
             weekStartsSunday = settings.weekStartsSunday,
             bmi = stats.stats.bmiResult(),
+            diet = run {
+                val eaten = food.on(today)
+                val goals = dailyTargets(stats.stats, settings.dietGoal, settings.activity, settings.customKcal, settings.customProteinG)
+                DietToday(
+                    eatenKcal = eaten.sumOf { it.kcal },
+                    proteinG = eaten.sumOf { it.proteinG ?: 0.0 },
+                    calories = goals.calories,
+                    protein = goals.protein,
+                    energyUnit = settings.energyUnit,
+                )
+            },
             onProfile = { showProfile = true },
             onGym = { destination = Destination.Gym },
             onRecords = { destination = Destination.Records },
             onDiet = { destination = Destination.Diet },
-            onStats = { destination = Destination.Stats },
+            onStats = {
+                statsReturnsTo = Destination.Home
+                destination = Destination.Stats
+            },
         )
         Destination.Gym -> ComingSoonScreen("Workouts", RepIcons.Dumbbell, accents.gym.ink, back)
         Destination.Records -> PersonalRecordsScreen(records, settings.weightUnit, back)
-        Destination.Diet -> ComingSoonScreen("Diet", RepIcons.Apple, accents.diet.ink, back)
-        Destination.Stats -> StatsScreen(stats, settings.weightUnit, back)
+        Destination.Diet -> DietScreen(
+            stats = stats.stats,
+            goal = settings.dietGoal,
+            activity = settings.activity,
+            weightUnit = settings.weightUnit,
+            energyUnit = settings.energyUnit,
+            onGoal = { onSettingsChange(settings.copy(dietGoal = it)) },
+            onActivity = { onSettingsChange(settings.copy(activity = it)) },
+            customKcal = settings.customKcal,
+            customProteinG = settings.customProteinG,
+            onCustomGoal = { kcal, g -> onSettingsChange(currentSettings.copy(customKcal = kcal, customProteinG = g)) },
+            onOpenStats = {
+                statsReturnsTo = Destination.Diet
+                destination = Destination.Stats
+            },
+            food = food,
+            today = today,
+            onBack = back,
+        )
+        Destination.Stats -> StatsScreen(stats, settings.weightUnit) { destination = statsReturnsTo }
         Destination.Settings -> SettingsScreen(
             settings = settings,
             photo = photo,

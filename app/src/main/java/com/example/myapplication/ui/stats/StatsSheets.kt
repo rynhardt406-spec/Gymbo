@@ -1,5 +1,7 @@
 package com.example.myapplication.ui.stats
 
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -117,10 +119,16 @@ fun EditSheet(
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state, containerColor = c.surface1, contentColor = c.ink) {
         Column(Modifier.padding(start = 24.dp, end = 24.dp, bottom = 24.dp)) {
-            Text(title, style = MaterialTheme.typography.titleLarge, color = c.ink)
-            if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = c.inkMuted)
-            Spacer(Modifier.height(20.dp))
-            content()
+            // The fields scroll and Save stays pinned below them, so with the keyboard open
+            // (or a tall sheet on a small screen) Save is never pushed out of reach.
+            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+                Text(title, style = MaterialTheme.typography.titleLarge, color = c.ink)
+                if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = c.inkMuted)
+                Spacer(Modifier.height(20.dp))
+                content()
+            }
+            // Outside the scrolling part, next to Save, so the reason Save is greyed out is
+            // always visible, even when the field it's about has scrolled away.
             if (problem != null) {
                 Spacer(Modifier.height(8.dp))
                 Text(problem, style = MaterialTheme.typography.bodySmall, color = c.inkMuted)
