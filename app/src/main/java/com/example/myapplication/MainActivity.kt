@@ -40,6 +40,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -302,6 +303,9 @@ private fun RepApp(
     }
 
     val accents = RepTheme.accents
+    // The latest settings, for callbacks that can run later than the screen that made them
+    // (e.g. Undo on a snackbar): copying a stale [settings] would undo any change made since.
+    val currentSettings by rememberUpdatedState(settings)
     when (destination) {
         Destination.Home -> HomeScreen(
             checkIns = checkIns,
@@ -343,7 +347,7 @@ private fun RepApp(
             onActivity = { onSettingsChange(settings.copy(activity = it)) },
             customKcal = settings.customKcal,
             customProteinG = settings.customProteinG,
-            onCustomGoal = { kcal, g -> onSettingsChange(settings.copy(customKcal = kcal, customProteinG = g)) },
+            onCustomGoal = { kcal, g -> onSettingsChange(currentSettings.copy(customKcal = kcal, customProteinG = g)) },
             onOpenStats = {
                 statsReturnsTo = Destination.Diet
                 destination = Destination.Stats

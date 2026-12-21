@@ -3,10 +3,11 @@ package com.example.myapplication.ui.home
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -151,27 +152,29 @@ private fun RingTile(
         Column(Modifier.fillMaxSize().padding(tilePadding(compact))) {
             TileBadgeRow(icon, accent.fill, accent.on, label.uppercase())
             Spacer(Modifier.height(if (compact) 6.dp else 10.dp))
-            Row(Modifier.weight(1f).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier.fillMaxHeight().aspectRatio(1f, matchHeightConstraintsFirst = true),
-                ) {
-                    Ring(amount, low, high, accent, showOver, Modifier.fillMaxSize())
-                    // Shrinks to fit inside the ring, at any font size.
-                    FitText(
-                        value,
-                        type.titleMedium.copy(color = c.ink, textAlign = TextAlign.Center),
-                        maxLines = 1,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-                    )
-                }
-                Spacer(Modifier.width(10.dp))
-                // Each line gets its share of the height to shrink into, so at large font sizes
-                // the second line isn't squeezed out by the first.
-                Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.Center) {
-                    FitText(status, type.titleSmall.copy(color = c.ink), maxLines = 2, modifier = Modifier.weight(3f, fill = false))
-                    Spacer(Modifier.height(2.dp))
-                    FitText(of, type.labelMedium.copy(color = c.inkMuted), maxLines = 2, modifier = Modifier.weight(2f, fill = false))
+            // The ring fills the height, but never more than 45% of the width: when large text
+            // makes the tiles tall, the status beside it would otherwise be squeezed out.
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
+                val ringSize = minOf(maxHeight, maxWidth * 0.45f)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(ringSize)) {
+                        Ring(amount, low, high, accent, showOver, Modifier.fillMaxSize())
+                        // Shrinks to fit inside the ring, at any font size.
+                        FitText(
+                            value,
+                            type.titleMedium.copy(color = c.ink, textAlign = TextAlign.Center),
+                            maxLines = 1,
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                        )
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    // Each line gets its share of the height to shrink into, so at large font
+                    // sizes the second line isn't squeezed out by the first.
+                    Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.Center) {
+                        FitText(status, type.titleSmall.copy(color = c.ink), maxLines = 2, modifier = Modifier.weight(3f, fill = false))
+                        Spacer(Modifier.height(2.dp))
+                        FitText(of, type.labelMedium.copy(color = c.inkMuted), maxLines = 2, modifier = Modifier.weight(2f, fill = false))
+                    }
                 }
             }
         }
