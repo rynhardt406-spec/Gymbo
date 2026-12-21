@@ -1,5 +1,7 @@
 package com.example.myapplication.ui.home
 
+import com.example.myapplication.ui.components.measuredLineHeight
+import com.example.myapplication.ui.components.measuredWidth
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -14,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -41,7 +42,6 @@ import java.util.Locale
 /** Layout numbers shared with HomeScreen so it can size the cards to fit. */
 object HeatmapMetrics {
     val Gap = 4.dp
-    val DayLabelWidth = 16.dp
     val Padding = 16.dp
 
     val MinCell = 13.dp
@@ -53,8 +53,8 @@ object HeatmapMetrics {
      * cells at least [minCell]. Cells are whole dp so pixel rounding can't
      * push the last column past the card edge.
      */
-    fun grid(cardWidth: Dp, minCell: Dp = MinCell): Pair<Int, Dp> {
-        val avail = (cardWidth - Padding * 2 - DayLabelWidth - Gap - 2.dp).coerceAtLeast(0.dp)
+    fun grid(cardWidth: Dp, dayLabelWidth: Dp, minCell: Dp = MinCell): Pair<Int, Dp> {
+        val avail = (cardWidth - Padding * 2 - dayLabelWidth - Gap - 2.dp).coerceAtLeast(0.dp)
         // At least one week; in very narrow windows (split screen) cells shrink but never go below 1dp.
         val weeks = ((avail + Gap) / (minCell + Gap)).toInt().coerceIn(1, 53)
         val cell = ((avail - Gap * (weeks - 1)) / weeks).value.toInt().coerceAtLeast(1).dp
@@ -72,8 +72,11 @@ object HeatmapMetrics {
 
 /** Height of one line of labelMedium text at the current font scale (at least 16dp). */
 @Composable
-fun labelLineHeight(): Dp =
-    with(LocalDensity.current) { MaterialTheme.typography.labelMedium.lineHeight.toDp() }.coerceAtLeast(16.dp)
+fun labelLineHeight(): Dp = MaterialTheme.typography.labelMedium.measuredLineHeight().coerceAtLeast(16.dp)
+
+/** Width of the weekday letter column: fits the widest letter at the current font scale. */
+@Composable
+fun dayLabelWidth(): Dp = MaterialTheme.typography.labelSmall.measuredWidth("M", "W", "T", "F", "S").coerceAtLeast(16.dp)
 
 private fun level(count: Int): Int = when {
     count <= 0 -> 0
@@ -107,6 +110,7 @@ fun CheckInHeatmap(
     val c = RepTheme.colors
     val heat = RepTheme.accents.brand.heat
     val labelLine = labelLineHeight()
+    val labelWidth = dayLabelWidth()
     val todayKey = dayKey(Calendar.getInstance())
     val columns = remember(weeks, todayKey, weekStartsSunday) { buildWeeks(weeks, weekStartsSunday) }
     val monthFormat = remember { SimpleDateFormat("MMM", Locale.getDefault()) }
@@ -124,7 +128,7 @@ fun CheckInHeatmap(
                 Modifier
                     .fillMaxWidth()
                     .height(labelLine)
-                    .padding(start = HeatmapMetrics.DayLabelWidth + HeatmapMetrics.Gap),
+                    .padding(start = labelWidth + HeatmapMetrics.Gap),
             ) {
                 monthLabels(columns).forEach { (i, month) ->
                     val cal = Calendar.getInstance().apply { set(Calendar.DAY_OF_MONTH, 1); set(Calendar.MONTH, month) }
@@ -142,7 +146,7 @@ fun CheckInHeatmap(
             Row(horizontalArrangement = Arrangement.spacedBy(HeatmapMetrics.Gap)) {
                 Column(
                     verticalArrangement = Arrangement.spacedBy(HeatmapMetrics.Gap),
-                    modifier = Modifier.width(HeatmapMetrics.DayLabelWidth),
+                    modifier = Modifier.width(labelWidth),
                 ) {
                     dayLabels.forEach { label ->
                         Box(Modifier.height(cell), contentAlignment = Alignment.CenterStart) {
