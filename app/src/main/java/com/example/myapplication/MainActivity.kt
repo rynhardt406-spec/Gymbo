@@ -1,5 +1,7 @@
 package com.example.myapplication
 
+import com.example.myapplication.data.BodyStatsViewModel
+import com.example.myapplication.ui.stats.StatsScreen
 import com.example.myapplication.data.PersonalRecordsViewModel
 import com.example.myapplication.ui.records.PersonalRecordsScreen
 import kotlinx.coroutines.delay
@@ -59,6 +61,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var settingsStore: SettingsStore
     private val photoModel: ProfilePhotoViewModel by viewModels()
     private val recordsModel: PersonalRecordsViewModel by viewModels()
+    private val statsModel: BodyStatsViewModel by viewModels()
 
     private var checkIns by mutableStateOf(emptyMap<String, Int>())
     private var settings by mutableStateOf(Settings())
@@ -125,6 +128,7 @@ class MainActivity : ComponentActivity() {
                     today = today,
                     photo = photoModel.photo,
                     records = recordsModel,
+                    stats = statsModel,
                     onSettingsChange = ::updateSettings,
                     onPickerLaunched = { pickerOpen = true },
                     onPhotoPicked = { uri ->
@@ -248,7 +252,7 @@ private fun millisUntilMidnight(): Long {
     return midnight.timeInMillis - now.timeInMillis
 }
 
-private enum class Destination { Home, Gym, Records, Diet, History, Settings }
+private enum class Destination { Home, Gym, Records, Diet, Stats, Settings }
 
 @Composable
 private fun RepApp(
@@ -257,6 +261,7 @@ private fun RepApp(
     today: String,
     photo: ImageBitmap?,
     records: PersonalRecordsViewModel,
+    stats: BodyStatsViewModel,
     onSettingsChange: (Settings) -> Unit,
     onPickerLaunched: () -> Unit,
     onPhotoPicked: (Uri?) -> Unit,
@@ -295,12 +300,12 @@ private fun RepApp(
             onGym = { destination = Destination.Gym },
             onRecords = { destination = Destination.Records },
             onDiet = { destination = Destination.Diet },
-            onHistory = { destination = Destination.History },
+            onStats = { destination = Destination.Stats },
         )
         Destination.Gym -> ComingSoonScreen("Workouts", RepIcons.Dumbbell, accents.gym.ink, back)
         Destination.Records -> PersonalRecordsScreen(records, settings.weightUnit, back)
         Destination.Diet -> ComingSoonScreen("Diet", RepIcons.Apple, accents.diet.ink, back)
-        Destination.History -> ComingSoonScreen("History", RepIcons.History, accents.history.ink, back)
+        Destination.Stats -> StatsScreen(stats, settings.weightUnit, back)
         Destination.Settings -> SettingsScreen(
             settings = settings,
             photo = photo,
