@@ -9,7 +9,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -39,10 +42,12 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.coerceIn
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import com.example.myapplication.data.BmiBand
+import com.example.myapplication.data.BmiResult
 import com.example.myapplication.data.dayKey
 import com.example.myapplication.ui.components.Avatar
+import com.example.myapplication.ui.components.measuredLineHeight
 import com.example.myapplication.ui.components.AttentionDot
 import com.example.myapplication.ui.theme.MyApplicationTheme
 import com.example.myapplication.ui.theme.RepIcons
@@ -68,6 +73,8 @@ fun HomeScreen(
     name: String,
     showSetupHint: Boolean,
     weekStartsSunday: Boolean,
+    /** BMI for the tile beside the streak; null until height and weight are set. */
+    bmi: BmiResult?,
     onProfile: () -> Unit,
     onGym: () -> Unit,
     onRecords: () -> Unit,
@@ -93,9 +100,8 @@ fun HomeScreen(
         // tall screens spare height goes into bigger heatmap squares.
         // Scroll is only a fallback for very small screens.
         // Header and label heights come from the text styles, so they grow with the font scale.
-        val density = LocalDensity.current
         val type = MaterialTheme.typography
-        val headerText = with(density) { type.headlineMedium.lineHeight.toDp() + 2.dp + type.labelMedium.lineHeight.toDp() }
+        val headerText = (type.headlineMedium.measuredLineHeight() + 2.dp + type.labelMedium.measuredLineHeight())
             .coerceAtLeast(AvatarSize)
         val headerPadding = 4.dp + 12.dp
         val headerHeightNormal = headerText + headerPadding + 16.dp
@@ -103,19 +109,25 @@ fun HomeScreen(
         val labelLine = labelLineHeight()
 
         val heatWidth = maxWidth - 32.dp
-        val others = StreakWidgetHeight + CardGap * (CardCount + 1) + BottomPad
-        val (_, normalMinCell) = HeatmapMetrics.grid(heatWidth)
-        // Compact mode for short screens: smaller header, 48dp cards, smaller squares, no legend.
-        val compact = maxHeight - headerHeightNormal - others - HeatmapMetrics.cardHeight(normalMinCell, labelLine) < 56.dp * CardCount
+        val normalTile = homeTileHeight(compact = false)
+        val compactTile = homeTileHeight(compact = true)
+        val gaps = CardGap * (CardCount + 1) + BottomPad
+        val dayLabels = dayLabelWidth()
+        val (_, normalMinCell) = HeatmapMetrics.grid(heatWidth, dayLabels)
+        // Compact mode for short screens: smaller header, 48dp cards, smaller squares, no legend,
+        // compact streak and BMI tiles.
+        val compact = maxHeight - headerHeightNormal - normalTile - gaps - HeatmapMetrics.cardHeight(normalMinCell, labelLine) < 56.dp * CardCount
+        val tileHeight = if (compact) compactTile else normalTile
+        val others = tileHeight + gaps
         val headerHeight = if (compact) headerHeightCompact else headerHeightNormal
-        val minCell = if (compact) HeatmapMetrics.grid(heatWidth, HeatmapMetrics.CompactMinCell).second else normalMinCell
+        val minCell = if (compact) HeatmapMetrics.grid(heatWidth, dayLabels, HeatmapMetrics.CompactMinCell).second else normalMinCell
         val heatMin = HeatmapMetrics.cardHeight(minCell, labelLine, showLegend = !compact)
         val fixed = maxHeight - headerHeight - others
         val cardHeight = ((fixed - heatMin) / CardCount).coerceIn(if (compact) 48.dp else 56.dp, 88.dp)
         val spare = fixed - cardHeight * CardCount - heatMin
         // Cells may land slightly above the target after fitting the width, hence 0.8.
         val target = (minCell + spare / 7 * 0.8f).coerceIn(minCell, HeatmapMetrics.MaxCell)
-        val (weeks, cell) = HeatmapMetrics.grid(heatWidth, target)
+        val (weeks, cell) = HeatmapMetrics.grid(heatWidth, dayLabels, target)
 
         Column(
             modifier = Modifier
@@ -194,7 +206,13 @@ fun HomeScreen(
                     showLegend = !compact,
                     weekStartsSunday = weekStartsSunday,
                 )
-                StreakWidget(checkIns = checkIns)
+                // Streak and BMI side by side, half the width each.
+                // Equal heights: at least the planned height, taller if text ever needs it.
+                Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(CardGap)) {
+                    val tile = Modifier.weight(1f).fillMaxHeight().heightIn(min = tileHeight)
+                    StreakWidget(checkIns = checkIns, today = today, compact = compact, modifier = tile)
+                    BmiWidget(result = bmi, onClick = onStats, compact = compact, modifier = tile)
+                }
             }
             Spacer(Modifier.height(BottomPad))
         }
@@ -274,6 +292,7 @@ private fun HomeScreenPreview() {
     MyApplicationTheme {
         HomeScreen(
             checkIns = sample, today = dayKey(Calendar.getInstance()), photo = null, name = "", showSetupHint = true, weekStartsSunday = false,
+            bmi = BmiResult.Adult(22.8, BmiBand.Healthy, 16.0),
             onProfile = {}, onGym = {}, onRecords = {}, onDiet = {}, onStats = {},
         )
     }

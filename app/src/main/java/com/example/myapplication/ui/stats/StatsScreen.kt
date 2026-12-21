@@ -424,10 +424,10 @@ private fun LogButton(accent: AccentColors, label: String, onClick: () -> Unit) 
     }
 }
 
-private val BmiMin = 15.0
-private val BmiMax = 35.0
+internal const val BmiMin = 15.0
+internal const val BmiMax = 35.0
 /** Where the band edges sit on the scale, so adult and child scales look the same. */
-private val ScaleBounds = listOf(BmiMin, 18.5, 25.0, 30.0, BmiMax)
+internal val ScaleBounds = listOf(BmiMin, 18.5, 25.0, 30.0, BmiMax)
 private val PercentileBounds = listOf(0.0, 5.0, 85.0, 95.0, 100.0)
 private val BmiShortLabels = mapOf(
     BmiBand.Underweight to "Under",
@@ -485,11 +485,7 @@ private fun BmiCard(stats: BodyStats, accent: AccentColors, onSex: (Sex) -> Unit
             }
             if (band != null) {
                 Spacer(Modifier.height(12.dp))
-                val position = when (result) {
-                    is BmiResult.Child -> mapOnto(result.percentile, PercentileBounds, ScaleBounds)
-                    else -> roundBmi(result.bmi)
-                }
-                BmiScale(position, band, accent)
+                BmiScale(bmiScalePosition(result), band, accent)
             }
             if (result is BmiResult.Adult && result.bodyFat != null) {
                 Spacer(Modifier.height(12.dp))
@@ -557,12 +553,21 @@ private fun SexToggle(sex: Sex?, accent: AccentColors, onSex: (Sex) -> Unit) {
 }
 
 /** "62nd percentile". The LMS method is least reliable at the extremes, so those are capped. */
-private fun percentileText(p: Double): String {
+internal fun percentileText(p: Double): String {
     if (p >= 99.0) return "Above the 99th percentile"
     if (p < 1.0) return "Below the 1st percentile"
     val n = p.toInt()
     val suffix = if (n % 100 in 11..13) "th" else when (n % 10) { 1 -> "st"; 2 -> "nd"; 3 -> "rd"; else -> "th" }
     return "$n$suffix percentile"
+}
+
+/**
+ * Where a result sits on the BMI scale (BmiMin to BmiMax). Child percentiles are mapped
+ * band by band, so 85th percentile lands where BMI 25 would.
+ */
+internal fun bmiScalePosition(result: BmiResult): Double = when (result) {
+    is BmiResult.Child -> mapOnto(result.percentile, PercentileBounds, ScaleBounds)
+    else -> roundBmi(result.bmi)
 }
 
 /** Piecewise-linear map of [value] from one set of band edges onto another. */

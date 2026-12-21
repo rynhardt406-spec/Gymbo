@@ -1,6 +1,7 @@
 package com.example.myapplication
 
 import com.example.myapplication.data.BodyStatsViewModel
+import com.example.myapplication.data.bmiResult
 import com.example.myapplication.ui.stats.StatsScreen
 import com.example.myapplication.data.PersonalRecordsViewModel
 import com.example.myapplication.ui.records.PersonalRecordsScreen
@@ -296,6 +297,7 @@ private fun RepApp(
             name = settings.name,
             showSetupHint = !settings.settingsVisited,
             weekStartsSunday = settings.weekStartsSunday,
+            bmi = stats.stats.bmiResult(),
             onProfile = { showProfile = true },
             onGym = { destination = Destination.Gym },
             onRecords = { destination = Destination.Records },
