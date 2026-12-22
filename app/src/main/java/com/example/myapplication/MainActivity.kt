@@ -9,6 +9,8 @@ import com.example.myapplication.ui.diet.DietScreen
 import com.example.myapplication.data.FoodLogViewModel
 import com.example.myapplication.data.PersonalRecordsViewModel
 import com.example.myapplication.ui.records.PersonalRecordsScreen
+import com.example.myapplication.data.WorkoutsViewModel
+import com.example.myapplication.ui.workouts.WorkoutsScreen
 import kotlinx.coroutines.delay
 import java.util.Calendar
 import com.example.myapplication.ui.theme.LightRepColors
@@ -50,14 +52,10 @@ import com.example.myapplication.data.CheckInStore
 import com.example.myapplication.data.Settings
 import com.example.myapplication.data.SettingsStore
 import com.example.myapplication.data.ThemeMode
-import com.example.myapplication.ui.home.ComingSoonScreen
 import com.example.myapplication.ui.home.HomeScreen
 import com.example.myapplication.ui.home.ProfileSheet
 import com.example.myapplication.ui.settings.SettingsScreen
 import com.example.myapplication.ui.theme.MyApplicationTheme
-import com.example.myapplication.ui.theme.RepIcons
-import com.example.myapplication.ui.theme.RepTheme
-import com.example.myapplication.ui.theme.accents
 import androidx.compose.runtime.mutableLongStateOf
 import kotlin.random.Random
 import kotlinx.coroutines.launch
@@ -69,6 +67,7 @@ class MainActivity : ComponentActivity() {
     private val recordsModel: PersonalRecordsViewModel by viewModels()
     private val statsModel: BodyStatsViewModel by viewModels()
     private val foodModel: FoodLogViewModel by viewModels()
+    private val workoutsModel: WorkoutsViewModel by viewModels()
 
     private var checkIns by mutableStateOf(emptyMap<String, Int>())
     private var settings by mutableStateOf(Settings())
@@ -139,6 +138,7 @@ class MainActivity : ComponentActivity() {
                     records = recordsModel,
                     stats = statsModel,
                     food = foodModel,
+                    workouts = workoutsModel,
                     onSettingsChange = ::updateSettings,
                     onPickerLaunched = { pickerOpen = true },
                     onPhotoPicked = { uri ->
@@ -273,6 +273,7 @@ private fun RepApp(
     records: PersonalRecordsViewModel,
     stats: BodyStatsViewModel,
     food: FoodLogViewModel,
+    workouts: WorkoutsViewModel,
     onSettingsChange: (Settings) -> Unit,
     onPickerLaunched: () -> Unit,
     onPhotoPicked: (Uri?) -> Unit,
@@ -302,7 +303,6 @@ private fun RepApp(
         destination = Destination.Settings
     }
 
-    val accents = RepTheme.accents
     // The latest settings, for callbacks that can run later than the screen that made them
     // (e.g. Undo on a snackbar): copying a stale [settings] would undo any change made since.
     val currentSettings by rememberUpdatedState(settings)
@@ -335,7 +335,7 @@ private fun RepApp(
                 destination = Destination.Stats
             },
         )
-        Destination.Gym -> ComingSoonScreen("Workouts", RepIcons.Dumbbell, accents.gym.ink, back)
+        Destination.Gym -> WorkoutsScreen(workouts, records.exercises.map { it.name }, settings.weightUnit, back)
         Destination.Records -> PersonalRecordsScreen(records, settings.weightUnit, back)
         Destination.Diet -> DietScreen(
             stats = stats.stats,

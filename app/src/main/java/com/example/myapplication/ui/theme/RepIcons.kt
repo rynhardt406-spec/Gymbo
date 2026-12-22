@@ -56,6 +56,7 @@ object RepIcons {
         "M4 10h16M8.5 3.5v4M15.5 3.5v4",
     )
     val Trash = stroke("trash", "M5 7h14M10 7V4.5h4V7M7 7l1 13h8l1-13")
+    val Pencil = stroke("pencil", "M4.5 19.5l1-4.5L16 4.5l3.5 3.5L9 18.5zM13.5 7l3.5 3.5")
     val Info = stroke("info", "M20.5 12a8.5 8.5 0 1 1-17 0 8.5 8.5 0 0 1 17 0zM12 11v5.5M12 7.5v.01")
     val Chevron = stroke("chevron", "M9.5 6l6 6-6 6")
     val Pulse = stroke("pulse", "M3 12h4l2.5-6 5 12 2.5-6H21")

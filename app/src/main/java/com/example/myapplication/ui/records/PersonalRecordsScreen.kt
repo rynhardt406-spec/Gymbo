@@ -128,7 +128,14 @@ fun PersonalRecordsScreen(
                 modifier = Modifier.fillMaxSize(),
             ) {
                 item(key = "add") {
-                    AddExerciseField(accent = accent, onAdd = model::addExercise)
+                    AddNameField(
+                        placeholder = "Add an exercise",
+                        action = "Add exercise",
+                        blankError = "Type an exercise name first",
+                        takenError = "That exercise is already on your list",
+                        accent = accent,
+                        onAdd = model::addExercise,
+                    )
                 }
                 item(key = "chart") {
                     ProgressCard(exercise = selected, unit = unit, accent = accent)
@@ -217,7 +224,7 @@ fun PersonalRecordsScreen(
 }
 
 @Composable
-internal fun TopBar(title: String, onBack: () -> Unit) {
+internal fun TopBar(title: String, onBack: () -> Unit, action: @Composable () -> Unit = {}) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
@@ -234,7 +241,9 @@ internal fun TopBar(title: String, onBack: () -> Unit) {
             color = RepTheme.colors.ink,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
         )
+        action()
     }
 }
 
@@ -251,7 +260,7 @@ internal fun SectionTitle(text: String) {
 }
 
 @Composable
-private fun EmptyNote(text: String) {
+internal fun EmptyNote(text: String) {
     Text(
         text,
         style = MaterialTheme.typography.bodyMedium,
@@ -266,7 +275,14 @@ private fun EmptyNote(text: String) {
 
 /** Text field with an Add button. Blank or duplicate names are refused with a short note. */
 @Composable
-private fun AddExerciseField(accent: AccentColors, onAdd: (String) -> Boolean) {
+internal fun AddNameField(
+    placeholder: String,
+    action: String,
+    blankError: String,
+    takenError: String,
+    accent: AccentColors,
+    onAdd: (String) -> Boolean,
+) {
     val c = RepTheme.colors
     val focus = LocalFocusManager.current
     var text by rememberSaveable { mutableStateOf("") }
@@ -274,13 +290,13 @@ private fun AddExerciseField(accent: AccentColors, onAdd: (String) -> Boolean) {
 
     val submit = {
         when {
-            text.isBlank() -> error = "Type an exercise name first"
+            text.isBlank() -> error = blankError
             onAdd(text) -> {
                 text = ""
                 error = null
                 focus.clearFocus()
             }
-            else -> error = "That exercise is already on your list"
+            else -> error = takenError
         }
     }
 
@@ -292,7 +308,7 @@ private fun AddExerciseField(accent: AccentColors, onAdd: (String) -> Boolean) {
                     text = it.take(40)
                     error = null
                 },
-                placeholder = { Text("Add an exercise") },
+                placeholder = { Text(placeholder) },
                 singleLine = true,
                 isError = error != null,
                 shape = RoundedCornerShape(12.dp),
@@ -308,9 +324,9 @@ private fun AddExerciseField(accent: AccentColors, onAdd: (String) -> Boolean) {
                     .size(56.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .background(accent.fill)
-                    .clickable(role = Role.Button, onClickLabel = "Add exercise") { submit() },
+                    .clickable(role = Role.Button, onClickLabel = action) { submit() },
             ) {
-                Icon(RepIcons.Plus, contentDescription = "Add exercise", tint = accent.on)
+                Icon(RepIcons.Plus, contentDescription = action, tint = accent.on)
             }
         }
         if (error != null) {
