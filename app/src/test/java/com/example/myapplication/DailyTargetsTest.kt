@@ -6,11 +6,13 @@ import com.example.myapplication.data.CalorieRange
 import com.example.myapplication.data.DietGoal
 import com.example.myapplication.data.EnergyUnit
 import com.example.myapplication.data.GramRange
+import com.example.myapplication.data.KjPerKcal
 import com.example.myapplication.data.Measurement
 import com.example.myapplication.data.Sex
 import com.example.myapplication.data.dailyTargets
 import com.example.myapplication.ui.diet.calorieStatus
 import com.example.myapplication.ui.diet.proteinStatus
+import com.example.myapplication.ui.diet.rangeText
 import java.util.Calendar
 import java.util.Locale
 import java.util.TimeZone
@@ -43,8 +45,8 @@ class DailyTargetsTest {
     }
 
     @Test fun customGoalsOverrideEachOnTheirOwn() {
-        val t = dailyTargets(full, DietGoal.Bulk, ActivityLevel.Moderate, 2600, null)
-        assertEquals(CalorieRange(2600, 2600), t.calories)
+        val t = dailyTargets(full, DietGoal.Bulk, ActivityLevel.Moderate, 2600.0, null)
+        assertEquals(CalorieRange.single(2600.0), t.calories)
         assertTrue(t.customCalories)
         // Protein still follows the recommendation.
         assertFalse(t.customProtein)
@@ -55,8 +57,8 @@ class DailyTargetsTest {
         val none = dailyTargets(BodyStats(), DietGoal.Maintain, ActivityLevel.Moderate, null, null)
         assertNull(none.calories)
         assertNull(none.protein)
-        val custom = dailyTargets(BodyStats(), DietGoal.Maintain, ActivityLevel.Moderate, 2000, 150)
-        assertEquals(CalorieRange(2000, 2000), custom.calories)
+        val custom = dailyTargets(BodyStats(), DietGoal.Maintain, ActivityLevel.Moderate, 2000.0, 150)
+        assertEquals(CalorieRange.single(2000.0), custom.calories)
         assertEquals(GramRange(150, 150), custom.protein)
         assertNull(custom.recommended)
     }
@@ -67,10 +69,18 @@ class DailyTargetsTest {
         assertEquals("1,650 kcal to go", calorieStatus(1250.0, range, EnergyUnit.Kcal, short = true))
         assertEquals("In range", calorieStatus(3000.0, range, EnergyUnit.Kcal, short = true))
         assertEquals("100 kcal over", calorieStatus(3300.0, range, EnergyUnit.Kcal, short = true))
-        val single = CalorieRange(2600, 2600)
+        val single = CalorieRange.single(2600.0)
         assertEquals("100 kcal to go", calorieStatus(2500.0, single, EnergyUnit.Kcal))
         assertEquals("On target", calorieStatus(2600.0, single, EnergyUnit.Kcal))
         assertEquals("1 kcal over your target", calorieStatus(2601.0, single, EnergyUnit.Kcal))
+    }
+
+    @Test fun goalTypedInKjIsShownAsTyped() {
+        // Stored as a Float in settings, so check it survives that too.
+        val goal = CalorieRange.single((8375 / KjPerKcal).toFloat().toDouble())
+        assertEquals("8,375", rangeText(goal, EnergyUnit.Kj))
+        assertEquals("On target", calorieStatus(8375 / KjPerKcal, goal, EnergyUnit.Kj))
+        assertEquals("5 kJ to go", calorieStatus(8370 / KjPerKcal, goal, EnergyUnit.Kj))
     }
 
     @Test fun singleProteinGoalIsAMinimum() {

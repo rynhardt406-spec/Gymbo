@@ -40,6 +40,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import com.example.myapplication.data.FoodLogViewModel
@@ -94,9 +95,9 @@ fun DietScreen(
     onGoal: (DietGoal) -> Unit,
     onActivity: (ActivityLevel) -> Unit,
     /** The user's own goals (kcal, g); null = use the recommendation. */
-    customKcal: Int?,
+    customKcal: Double?,
     customProteinG: Int?,
-    onCustomGoal: (kcal: Int?, proteinG: Int?) -> Unit,
+    onCustomGoal: (kcal: Double?, proteinG: Int?) -> Unit,
     onOpenStats: () -> Unit,
     food: FoodLogViewModel,
     /** Today's date key from the app; refreshed when the app comes back to the foreground. */
@@ -125,6 +126,8 @@ fun DietScreen(
         }
     }
     val todaysFood = food.on(day)
+    // Always current, for an Undo that runs later than the screen that offered it.
+    val hasCustomGoal by rememberUpdatedState(customKcal != null || customProteinG != null)
 
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -201,7 +204,10 @@ fun DietScreen(
                             onReset = {
                                 val (k, p) = customKcal to customProteinG
                                 onCustomGoal(null, null)
-                                showUndo("Back to the recommended goal") { onCustomGoal(k, p) }
+                                showUndo("Back to the recommended goal") {
+                                    // Never over a goal set since then.
+                                    if (!hasCustomGoal) onCustomGoal(k, p)
+                                }
                             },
                         )
                     }
@@ -260,6 +266,8 @@ fun DietScreen(
             onSave = { kcal, g ->
                 closingGoal = true
                 editingGoal = false
+                // An "Undo" for going back to the recommendation no longer applies.
+                snackbar.currentSnackbarData?.dismiss()
                 onCustomGoal(kcal, g)
             },
         )
@@ -304,7 +312,7 @@ private fun ProteinResult(p: ProteinTarget, recommended: Boolean) {
  */
 @Composable
 private fun CustomGoal(
-    customKcal: Int?,
+    customKcal: Double?,
     customProteinG: Int?,
     energyUnit: EnergyUnit,
     accent: AccentColors,
@@ -330,7 +338,7 @@ private fun CustomGoal(
         return
     }
     val parts = buildList {
-        customKcal?.let { add("${formatEnergy(it.toDouble(), energyUnit)} ${energyLabel(energyUnit)}") }
+        customKcal?.let { add("${formatEnergy(it, energyUnit, exact = true)} ${energyLabel(energyUnit)}") }
         customProteinG?.let { add("$it g protein") }
     }
     Column(

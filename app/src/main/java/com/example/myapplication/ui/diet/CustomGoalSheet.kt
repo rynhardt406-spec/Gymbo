@@ -30,11 +30,11 @@ import kotlin.math.roundToInt
 
 /**
  * Sets the user's own daily calorie and protein goals. Either box can be left empty to keep
- * the recommendation for that one. Goals are saved in kcal and grams.
+ * the recommendation for that one. Goals are saved in kcal (unrounded) and grams.
  */
 @Composable
 internal fun CustomGoalSheet(
-    customKcal: Int?,
+    customKcal: Double?,
     customProteinG: Int?,
     /** The middle of the recommendation, offered as a starting point; null if there isn't one. */
     suggestedKcal: Int?,
@@ -42,20 +42,22 @@ internal fun CustomGoalSheet(
     energyUnit: EnergyUnit,
     accent: AccentColors,
     onDismiss: () -> Unit,
-    onSave: (kcal: Int?, proteinG: Int?) -> Unit,
+    onSave: (kcal: Double?, proteinG: Int?) -> Unit,
 ) {
     val c = RepTheme.colors
     val kj = energyUnit == EnergyUnit.Kj
     val unit = energyLabel(energyUnit)
+    val shown = { kcal: Int -> shownValue(kcal.toDouble(), energyUnit) }
+    val suggestedEnergy = suggestedKcal?.let { shown(it).toDouble() }
+    // The limit always leaves room for the app's own recommendation.
     val energySpec = if (kj) {
-        NumberSpec("Energy (kJ) a day", step = 100.0, min = 3350.0, max = 25100.0, decimals = false)
+        NumberSpec("Energy (kJ) a day", step = 100.0, min = 3350.0, max = maxOf(25100.0, suggestedEnergy ?: 0.0), decimals = false)
     } else {
-        NumberSpec("Calories (kcal) a day", step = 50.0, min = 800.0, max = 6000.0, decimals = false)
+        NumberSpec("Calories (kcal) a day", step = 50.0, min = 800.0, max = maxOf(6000.0, suggestedEnergy ?: 0.0), decimals = false)
     }
     val proteinSpec = NumberSpec("Protein (g) a day", step = 5.0, min = 20.0, max = 400.0, decimals = false)
-    val shown = { kcal: Int -> shownValue(kcal.toDouble(), energyUnit).toString() }
 
-    var energyText by rememberSaveable { mutableStateOf(customKcal?.let(shown) ?: "") }
+    var energyText by rememberSaveable { mutableStateOf(customKcal?.let { shownValue(it, energyUnit, exact = true).toString() } ?: "") }
     var proteinText by rememberSaveable { mutableStateOf(customProteinG?.toString() ?: "") }
     val energy = parseNumber(energyText)
     val protein = parseNumber(proteinText)
@@ -70,19 +72,19 @@ internal fun CustomGoalSheet(
         problem = problem,
         onDismiss = onDismiss,
         onSave = {
-            val kcal = energy?.takeIf { energyText.isNotBlank() }?.let { if (kj) it / KjPerKcal else it }?.roundToInt()
+            val kcal = energy?.takeIf { energyText.isNotBlank() }?.let { if (kj) it / KjPerKcal else it }
             val g = protein?.takeIf { proteinText.isNotBlank() }?.roundToInt()
             onSave(kcal, g)
         },
     ) {
-        NumberField(energyText, { energyText = it }, energySpec, "calories")
+        NumberField(energyText, { energyText = it }, energySpec, "calories", start = suggestedEnergy)
         if (suggestedKcal != null) {
             Suggestion("Use the recommended ${formatEnergy(suggestedKcal.toDouble(), energyUnit)} $unit", accent) {
-                energyText = shown(suggestedKcal)
+                energyText = shown(suggestedKcal).toString()
             }
         }
         Spacer(Modifier.height(16.dp))
-        NumberField(proteinText, { proteinText = it }, proteinSpec, "protein")
+        NumberField(proteinText, { proteinText = it }, proteinSpec, "protein", start = suggestedProteinG?.toDouble())
         if (suggestedProteinG != null) {
             Suggestion("Use the recommended $suggestedProteinG g", accent) { proteinText = suggestedProteinG.toString() }
         }

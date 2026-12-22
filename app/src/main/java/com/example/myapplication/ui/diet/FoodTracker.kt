@@ -192,10 +192,15 @@ internal fun FoodTracker(
 }
 
 internal fun rangeText(r: CalorieRange, unit: EnergyUnit): String {
-    val lo = formatEnergy(r.low.toDouble(), unit)
-    val hi = formatEnergy(r.high.toDouble(), unit)
-    return if (lo == hi) lo else "$lo–$hi"
+    val fmt = java.text.NumberFormat.getIntegerInstance()
+    val (lo, hi) = r.shown(unit)
+    return if (lo == hi) fmt.format(lo) else "${fmt.format(lo)}–${fmt.format(hi)}"
 }
+
+/** Both ends as shown: a custom goal exactly, a recommendation rounded like other estimates. */
+private fun CalorieRange.shown(unit: EnergyUnit): Pair<Int, Int> =
+    exact?.let { shownValue(it, unit, exact = true) }?.let { it to it }
+        ?: (shownValue(low.toDouble(), unit) to shownValue(high.toDouble(), unit))
 
 internal fun gramText(r: GramRange) = if (r.low == r.high) "${r.low}" else "${r.low}–${r.high}"
 
@@ -208,8 +213,7 @@ internal fun calorieStatus(eaten: Double, target: CalorieRange?, unit: EnergyUni
     val u = energyLabel(unit)
     if (target == null) return ""
     val e = shownValue(eaten, unit, exact = true)
-    val lo = shownValue(target.low.toDouble(), unit)
-    val hi = shownValue(target.high.toDouble(), unit)
+    val (lo, hi) = target.shown(unit)
     val fmt = { n: Int -> java.text.NumberFormat.getIntegerInstance().format(n) }
     return when {
         // The tile is narrow: it counts to the bottom of the range.

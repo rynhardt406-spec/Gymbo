@@ -14,8 +14,15 @@ enum class ActivityLevel(val label: String, val detail: String, val factor: Doub
     Extreme("Extremely active", "Training twice a day, or a physical job", 1.9),
 }
 
-/** A range of daily calories (kcal), low to high. */
-data class CalorieRange(val low: Int, val high: Int)
+/**
+ * A range of daily calories (kcal), low to high. A custom goal is a single number; [exact]
+ * then holds it unrounded, so a goal typed in kJ is shown back as it was typed.
+ */
+data class CalorieRange(val low: Int, val high: Int, val exact: Double? = null) {
+    companion object {
+        fun single(kcal: Double) = CalorieRange(kcal.roundToInt(), kcal.roundToInt(), kcal)
+    }
+}
 
 data class CalorieTargets(
     /** Basal metabolic rate: energy used at complete rest (kcal/day). */
@@ -135,7 +142,7 @@ fun dailyTargets(
     stats: BodyStats,
     goal: DietGoal,
     activity: ActivityLevel,
-    customKcal: Int?,
+    customKcal: Double?,
     customProteinG: Int?,
 ): DailyTargets {
     val kg = stats.latestWeight?.value
@@ -150,7 +157,7 @@ fun dailyTargets(
         null
     }
     return DailyTargets(
-        calories = customKcal?.let { CalorieRange(it, it) } ?: calories?.range,
+        calories = customKcal?.let(CalorieRange::single) ?: calories?.range,
         protein = customProteinG?.let { GramRange(it, it) } ?: protein?.let { GramRange(it.lowG, it.highG) },
         recommended = calories,
         recommendedProtein = protein,
