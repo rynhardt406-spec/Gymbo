@@ -1,6 +1,7 @@
 package com.example.myapplication.data
 
 import android.content.Context
+import kotlin.math.roundToInt
 
 enum class ThemeMode { System, Light, Dark }
 enum class WeightUnit { Kg, Lb }
@@ -22,7 +23,7 @@ data class Settings(
     val dietGoal: DietGoal = DietGoal.Maintain,
     val activity: ActivityLevel = ActivityLevel.Moderate,
     /** Daily calorie goal the user set themselves (kcal); null = use the recommendation. */
-    val customKcal: Int? = null,
+    val customKcal: Double? = null,
     /** Daily protein goal the user set themselves (g); null = use the recommendation. */
     val customProteinG: Int? = null,
 )
@@ -44,7 +45,7 @@ class SettingsStore(context: Context) {
             settingsVisited = prefs.getBoolean("settings_visited", d.settingsVisited),
             dietGoal = enumOr(prefs.getString("diet_goal", null), d.dietGoal),
             activity = enumOr(prefs.getString("activity", null), d.activity),
-            customKcal = prefs.getInt("custom_kcal", 0).takeIf { it > 0 },
+            customKcal = loadCustomKcal(),
             customProteinG = prefs.getInt("custom_protein_g", 0).takeIf { it > 0 },
         )
     }
@@ -62,10 +63,25 @@ class SettingsStore(context: Context) {
             .putString("diet_goal", s.dietGoal.name)
             .putString("activity", s.activity.name)
             .apply {
-                if (s.customKcal != null) putInt("custom_kcal", s.customKcal) else remove("custom_kcal")
+                if (s.customKcal != null) {
+                    putInt("custom_kcal", s.customKcal.roundToInt())
+                    putFloat("custom_kcal_exact", s.customKcal.toFloat())
+                } else {
+                    remove("custom_kcal")
+                    remove("custom_kcal_exact")
+                }
                 if (s.customProteinG != null) putInt("custom_protein_g", s.customProteinG) else remove("custom_protein_g")
             }
             .apply()
+    }
+
+    /**
+     * The goal is kept twice: rounded under the original key, which older versions read, and
+     * exactly. The exact one is only used while it agrees with the rounded one.
+     */
+    private fun loadCustomKcal(): Double? {
+        val rounded = prefs.getInt("custom_kcal", 0).takeIf { it > 0 } ?: return null
+        return prefs.getFloat("custom_kcal_exact", 0f).toDouble().takeIf { it.roundToInt() == rounded } ?: rounded.toDouble()
     }
 
     private inline fun <reified E : Enum<E>> enumOr(value: String?, default: E): E =

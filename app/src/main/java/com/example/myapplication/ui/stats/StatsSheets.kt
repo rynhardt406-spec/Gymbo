@@ -57,12 +57,15 @@ data class NumberSpec(
     val decimals: Boolean = true,
 )
 
-/** Number field with −/+ buttons. The text is kept as typed; [spec] says what's valid. */
+/**
+ * Number field with −/+ buttons. The text is kept as typed; [spec] says what's valid.
+ * [start] is where −/+ count from while the field is empty (the minimum if not given).
+ */
 @Composable
-fun NumberField(text: String, onText: (String) -> Unit, spec: NumberSpec, description: String) {
+fun NumberField(text: String, onText: (String) -> Unit, spec: NumberSpec, description: String, start: Double? = null) {
     val value = parseNumber(text)
     fun step(by: Double) {
-        val next = ((value ?: spec.min) + by).coerceIn(spec.min, spec.max)
+        val next = ((value ?: start ?: spec.min) + by).coerceIn(spec.min, spec.max)
         // Snap to the step, so 72.3 + 0.5 becomes 73, not 72.8.
         onText(formatInput((next / spec.step).roundToLong() * spec.step))
     }
