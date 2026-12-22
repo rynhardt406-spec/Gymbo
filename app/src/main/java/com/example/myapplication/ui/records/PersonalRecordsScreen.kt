@@ -396,12 +396,6 @@ private fun ProgressCard(exercise: Exercise?, unit: WeightUnit, accent: AccentCo
             }
         } else {
             PrChart(exercise = exercise, unit = unit, accent = accent)
-            Spacer(Modifier.height(8.dp))
-            Text(
-                "Estimated 1-rep max, so sets with different reps compare fairly. Tap the graph for details.",
-                style = MaterialTheme.typography.bodySmall,
-                color = c.inkMuted,
-            )
         }
     }
 }
