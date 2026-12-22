@@ -4,6 +4,7 @@ import com.example.myapplication.data.WeightUnit
 import com.example.myapplication.data.Workout
 import com.example.myapplication.data.WorkoutExercise
 import com.example.myapplication.data.cleanName
+import com.example.myapplication.data.freeName
 import com.example.myapplication.data.isNameFree
 import com.example.myapplication.data.withExercise
 import com.example.myapplication.ui.workouts.formatPlan
@@ -35,6 +36,12 @@ class WorkoutsTest {
         assertFalse(all.isNameFree(" push  DAY"))
         assertTrue(all.isNameFree("Push day", exceptId = "1"))
         assertFalse(all.isNameFree("Pull day", exceptId = "1"))
+    }
+
+    @Test fun restoredNameNeverClashes() {
+        assertEquals("Leg day", listOf(push, pull).freeName("Leg day"))
+        assertEquals("Push day (2)", listOf(push.copy(name = "push DAY")).freeName("Push day"))
+        assertEquals("Push day (3)", listOf(push, pull.copy(name = "Push day (2)")).freeName("Push day"))
     }
 
     @Test fun savingAnExerciseAddsOrReplaces() {

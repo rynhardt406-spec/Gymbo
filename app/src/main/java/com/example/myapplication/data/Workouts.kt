@@ -21,6 +21,10 @@ fun cleanName(name: String): String = name.trim().replace(Regex("\\s+"), " ")
 fun List<Workout>.isNameFree(name: String, exceptId: String? = null): Boolean =
     none { it.id != exceptId && it.name.equals(cleanName(name), ignoreCase = true) }
 
+/** [name] if it's free, otherwise the first free one of "name (2)", "name (3)"… */
+fun List<Workout>.freeName(name: String): String =
+    if (isNameFree(name)) name else generateSequence(2) { it + 1 }.map { "$name ($it)" }.first { isNameFree(it) }
+
 /** Replaces the exercise with the same id, or adds it at the end. */
 fun Workout.withExercise(e: WorkoutExercise): Workout =
     if (exercises.any { it.id == e.id }) {
@@ -123,7 +127,9 @@ class WorkoutsViewModel(app: Application) : AndroidViewModel(app) {
 
     fun restoreWorkout(index: Int, workout: Workout) {
         if (workouts.any { it.id == workout.id }) return
-        update(workouts.toMutableList().apply { add(index.coerceIn(0, size), workout) })
+        // The name may have been used again since it was removed.
+        val restored = workout.copy(name = workouts.freeName(workout.name))
+        update(workouts.toMutableList().apply { add(index.coerceIn(0, size), restored) })
     }
 
     /** Adds the exercise, or replaces the one with the same id. */
