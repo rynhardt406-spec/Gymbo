@@ -204,6 +204,10 @@ private fun CalorieRange.shown(unit: EnergyUnit): Pair<Int, Int> =
 
 internal fun gramText(r: GramRange) = if (r.low == r.high) "${r.low}" else "${r.low}–${r.high}"
 
+/** True when the amount shown is above the target shown, matching the wording of [calorieStatus]. */
+internal fun isOverTarget(eaten: Double, target: CalorieRange, unit: EnergyUnit): Boolean =
+    shownValue(eaten, unit, exact = true) > target.shown(unit).second
+
 /**
  * How today compares with the calorie target. Worked out from the numbers as shown
  * (rounded in the chosen unit), so the arithmetic on screen always adds up. [short] is the

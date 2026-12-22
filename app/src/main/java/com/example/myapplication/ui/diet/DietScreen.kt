@@ -135,8 +135,12 @@ fun DietScreen(
     // every earlier undo: one Undo reverses them all, newest first.
     val pendingUndo = remember { mutableListOf<() -> Unit>() }
     var messageId by remember { mutableIntStateOf(0) }
-    fun showUndo(message: String, undo: () -> Unit) {
+    // Food and goal changes don't share an Undo: getting a food back mustn't change the goal.
+    var undoIsGoal by remember { mutableStateOf(false) }
+    fun showUndo(message: String, isGoal: Boolean = false, undo: () -> Unit) {
         val id = ++messageId
+        if (isGoal != undoIsGoal) pendingUndo.clear()
+        undoIsGoal = isGoal
         pendingUndo += undo
         val more = pendingUndo.size - 1
         scope.launch {
@@ -204,7 +208,7 @@ fun DietScreen(
                             onReset = {
                                 val (k, p) = customKcal to customProteinG
                                 onCustomGoal(null, null)
-                                showUndo("Back to the recommended goal") {
+                                showUndo("Back to the recommended goal", isGoal = true) {
                                     // Never over a goal set since then.
                                     if (!hasCustomGoal) onCustomGoal(k, p)
                                 }
@@ -266,8 +270,8 @@ fun DietScreen(
             onSave = { kcal, g ->
                 closingGoal = true
                 editingGoal = false
-                // An "Undo" for going back to the recommendation no longer applies.
-                snackbar.currentSnackbarData?.dismiss()
+                // An "Undo" for going back to the recommendation no longer applies; one for food does.
+                if (undoIsGoal) snackbar.currentSnackbarData?.dismiss()
                 onCustomGoal(kcal, g)
             },
         )
@@ -296,7 +300,7 @@ fun DietScreen(
 @Composable
 private fun ProteinResult(p: ProteinTarget, recommended: Boolean) {
     val c = RepTheme.colors
-    Column(Modifier.clearAndSetSemantics { contentDescription = "Daily protein ${p.lowG} to ${p.highG} grams." }) {
+    Column(Modifier.clearAndSetSemantics { contentDescription = "${if (recommended) "Recommended" else "Daily"} protein ${p.lowG} to ${p.highG} grams." }) {
         CardLabel(if (recommended) "Recommended protein" else "Daily protein")
         Row(verticalAlignment = Alignment.Bottom) {
             Text("${p.lowG}–${p.highG}", style = MaterialTheme.typography.headlineMedium, color = c.ink, modifier = Modifier.alignByBaseline())
@@ -419,7 +423,7 @@ private fun CalorieResult(
     val low = formatEnergy(t.range.low.toDouble(), energyUnit)
     val high = formatEnergy(t.range.high.toDouble(), energyUnit)
     val rangeText = if (low == high) low else "$low – $high"
-    Column(Modifier.clearAndSetSemantics { contentDescription = "Daily target $rangeText $unit. ${weeklyText(t, goal, weightUnit)}" }) {
+    Column(Modifier.clearAndSetSemantics { contentDescription = "${if (recommended) "Recommended" else "Daily target"} $rangeText $unit. ${weeklyText(t, goal, weightUnit)}" }) {
         CardLabel(if (recommended) "Recommended" else "Daily target")
         Row(verticalAlignment = Alignment.Bottom) {
             Text(rangeText, style = MaterialTheme.typography.displaySmall, color = c.ink, modifier = Modifier.alignByBaseline())

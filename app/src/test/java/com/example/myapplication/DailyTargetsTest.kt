@@ -11,6 +11,7 @@ import com.example.myapplication.data.Measurement
 import com.example.myapplication.data.Sex
 import com.example.myapplication.data.dailyTargets
 import com.example.myapplication.ui.diet.calorieStatus
+import com.example.myapplication.ui.diet.isOverTarget
 import com.example.myapplication.ui.diet.proteinStatus
 import com.example.myapplication.ui.diet.rangeText
 import java.util.Calendar
@@ -81,6 +82,15 @@ class DailyTargetsTest {
         assertEquals("8,375", rangeText(goal, EnergyUnit.Kj))
         assertEquals("On target", calorieStatus(8375 / KjPerKcal, goal, EnergyUnit.Kj))
         assertEquals("5 kJ to go", calorieStatus(8370 / KjPerKcal, goal, EnergyUnit.Kj))
+    }
+
+    @Test fun ringIsOnlyOverWhenTheStatusSaysSo() {
+        val goal = CalorieRange.single(8370 / KjPerKcal)
+        assertFalse(isOverTarget(8370 / KjPerKcal, goal, EnergyUnit.Kj))
+        assertTrue(isOverTarget(8371 / KjPerKcal, goal, EnergyUnit.Kj))
+        val range = CalorieRange(2900, 3200)
+        assertFalse(isOverTarget(3200.4, range, EnergyUnit.Kcal))
+        assertTrue(isOverTarget(3201.0, range, EnergyUnit.Kcal))
     }
 
     @Test fun singleProteinGoalIsAMinimum() {

@@ -11,6 +11,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -57,12 +58,17 @@ internal fun CustomGoalSheet(
     }
     val proteinSpec = NumberSpec("Protein (g) a day", step = 5.0, min = 20.0, max = 400.0, decimals = false)
 
-    var energyText by rememberSaveable { mutableStateOf(customKcal?.let { shownValue(it, energyUnit, exact = true).toString() } ?: "") }
+    // The box shows a rounded number. Left as is, the exact stored goal is kept, and it isn't
+    // checked again: rounding could put a goal at the limit just outside it in the other unit.
+    val savedKcal = remember { customKcal }
+    val prefill = rememberSaveable { customKcal?.let { shownValue(it, energyUnit, exact = true).toString() } ?: "" }
+    var energyText by rememberSaveable { mutableStateOf(prefill) }
+    val energyUnchanged = energyText == prefill
     var proteinText by rememberSaveable { mutableStateOf(customProteinG?.toString() ?: "") }
     val energy = parseNumber(energyText)
     val protein = parseNumber(proteinText)
     // Both optional: only checked when something is typed.
-    val problem = (if (energyText.isBlank()) null else energySpec.problem(energy, unit)?.let { "Calories: $it" })
+    val problem = (if (energyText.isBlank() || energyUnchanged) null else energySpec.problem(energy, unit)?.let { "Calories: $it" })
         ?: (if (proteinText.isBlank()) null else proteinSpec.problem(protein, "g")?.let { "Protein: $it" })
 
     EditSheet(
@@ -72,7 +78,7 @@ internal fun CustomGoalSheet(
         problem = problem,
         onDismiss = onDismiss,
         onSave = {
-            val kcal = energy?.takeIf { energyText.isNotBlank() }?.let { if (kj) it / KjPerKcal else it }
+            val kcal = if (energyUnchanged) savedKcal else energy?.let { if (kj) it / KjPerKcal else it }
             val g = protein?.takeIf { proteinText.isNotBlank() }?.roundToInt()
             onSave(kcal, g)
         },

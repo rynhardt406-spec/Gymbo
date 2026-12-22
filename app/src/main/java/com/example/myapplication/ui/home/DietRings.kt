@@ -42,6 +42,7 @@ import com.example.myapplication.data.GramRange
 import com.example.myapplication.ui.diet.calorieStatus
 import com.example.myapplication.ui.diet.energyLabel
 import com.example.myapplication.ui.diet.formatEnergy
+import com.example.myapplication.ui.diet.isOverTarget
 import com.example.myapplication.ui.diet.gramText
 import com.example.myapplication.ui.diet.proteinStatus
 import com.example.myapplication.ui.diet.rangeText
@@ -76,11 +77,12 @@ fun CaloriesRing(diet: DietToday, onClick: () -> Unit, compact: Boolean, modifie
         label = "Calories",
         value = eaten,
         amount = diet.eatenKcal,
-        low = target?.low?.toDouble(),
-        high = target?.high?.toDouble(),
+        low = target?.let { it.exact ?: it.low.toDouble() },
+        high = target?.let { it.exact ?: it.high.toDouble() },
         status = status,
         spoken = "Calories today $eaten $unit, $of. $status.",
-        showOver = true,
+        // Judged on the rounded numbers, like the status, so the two never disagree.
+        showOver = target != null && isOverTarget(diet.eatenKcal, target, u),
         onClick = onClick,
         compact = compact,
         modifier = modifier,
@@ -106,7 +108,7 @@ fun ProteinRing(diet: DietToday, onClick: () -> Unit, compact: Boolean, modifier
         status = status,
         spoken = "Protein today $g grams, $of. $status.",
         // A single (custom) protein goal is a minimum: going past it isn't "over".
-        showOver = target != null && target.low < target.high,
+        showOver = target != null && target.low < target.high && g > target.high,
         onClick = onClick,
         compact = compact,
         modifier = modifier,
