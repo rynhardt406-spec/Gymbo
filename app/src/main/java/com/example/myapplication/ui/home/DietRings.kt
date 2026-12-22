@@ -148,7 +148,7 @@ private fun RingTile(
         },
     ) {
         Column(Modifier.fillMaxSize().padding(tilePadding(compact))) {
-            TileBadgeRow(icon, accent.fill, accent.on, label.uppercase())
+            TileBadgeRow(icon, accent.fill, accent.on, if (compact) label else label.uppercase())
             Spacer(Modifier.height(if (compact) 6.dp else 10.dp))
             // The ring fills the height, but never more than 45% of the width: when large text
             // makes the tiles tall, the status beside it would otherwise be squeezed out.
@@ -168,7 +168,16 @@ private fun RingTile(
                     Spacer(Modifier.width(10.dp))
                     // Just the status: the target is on the Diet page, one tap away.
                     Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.CenterStart) {
-                        FitText(status, type.titleSmall.copy(color = c.ink), maxLines = 2)
+                        if (status.first().isDigit()) {
+                            // "2,900 kcal to go": the number big, the rest small under it, like the
+                            // tiles above. On one line it wrapped and left "go" on its own.
+                            Column {
+                                FitText(status.substringBefore(' '), type.titleLarge.copy(color = c.ink), maxLines = 1)
+                                FitText(status.substringAfter(' '), type.labelMedium.copy(color = c.inkMuted), maxLines = 1)
+                            }
+                        } else {
+                            FitText(status, type.titleSmall.copy(color = c.ink), maxLines = 2)
+                        }
                     }
                 }
             }
