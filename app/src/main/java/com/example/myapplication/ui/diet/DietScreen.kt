@@ -40,6 +40,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import com.example.myapplication.data.FoodLogViewModel
@@ -64,13 +65,11 @@ import com.example.myapplication.data.EnergyUnit
 import com.example.myapplication.data.KjPerKcal
 import com.example.myapplication.data.Sex
 import com.example.myapplication.data.WeightUnit
-import com.example.myapplication.data.calorieTargets
+import com.example.myapplication.data.dailyTargets
 import com.example.myapplication.data.minimumIntake
 import com.example.myapplication.data.ProteinTarget
-import com.example.myapplication.data.proteinTarget
 import com.example.myapplication.ui.components.SegmentedControl
 import com.example.myapplication.ui.records.TopBar
-import com.example.myapplication.ui.stats.formatHeight
 import com.example.myapplication.ui.records.formatNumber
 import com.example.myapplication.ui.records.fromKg
 import com.example.myapplication.ui.records.symbol
@@ -95,6 +94,10 @@ fun DietScreen(
     energyUnit: EnergyUnit,
     onGoal: (DietGoal) -> Unit,
     onActivity: (ActivityLevel) -> Unit,
+    /** The user's own goals (kcal, g); null = use the recommendation. */
+    customKcal: Double?,
+    customProteinG: Int?,
+    onCustomGoal: (kcal: Double?, proteinG: Int?) -> Unit,
     onOpenStats: () -> Unit,
     food: FoodLogViewModel,
     /** Today's date key from the app; refreshed when the app comes back to the foreground. */
@@ -103,17 +106,12 @@ fun DietScreen(
 ) {
     val c = RepTheme.colors
     val accent = RepTheme.accents.diet
-    val kg = stats.latestWeight?.value
-    val cm = stats.heightCm
     val age = stats.age
     val sex = stats.sex
-    // Protein only needs weight and height, so it can show before age and sex are set.
-    val protein = if (kg != null && cm != null) proteinTarget(kg, cm, goal) else null
-    val targets = if (kg != null && cm != null && age != null && sex != null) {
-        calorieTargets(kg, cm, age, sex, activity, goal)
-    } else {
-        null
-    }
+    val daily = dailyTargets(stats, goal, activity, customKcal, customProteinG)
+    // The recommendation for the chosen goal; the tracker uses [daily], which a custom goal overrides.
+    val protein = daily.recommendedProtein
+    val targets = daily.recommended
 
     // The day shown by the food tracker. Also rolls over at midnight while this page is open,
     // since [today] only updates when the app returns to the foreground.
@@ -128,6 +126,8 @@ fun DietScreen(
         }
     }
     val todaysFood = food.on(day)
+    // Always current, for an Undo that runs later than the screen that offered it.
+    val hasCustomGoal by rememberUpdatedState(customKcal != null || customProteinG != null)
 
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -135,8 +135,12 @@ fun DietScreen(
     // every earlier undo: one Undo reverses them all, newest first.
     val pendingUndo = remember { mutableListOf<() -> Unit>() }
     var messageId by remember { mutableIntStateOf(0) }
-    fun showUndo(message: String, undo: () -> Unit) {
+    // Food and goal changes don't share an Undo: getting a food back mustn't change the goal.
+    var undoIsGoal by remember { mutableStateOf(false) }
+    fun showUndo(message: String, isGoal: Boolean = false, undo: () -> Unit) {
         val id = ++messageId
+        if (isGoal != undoIsGoal) pendingUndo.clear()
+        undoIsGoal = isGoal
         pendingUndo += undo
         val more = pendingUndo.size - 1
         scope.launch {
@@ -154,6 +158,8 @@ fun DietScreen(
     // Add sheet: survives rotation; after Save it's kept only while it animates away.
     var adding by rememberSaveable { mutableStateOf(false) }
     var closing by remember { mutableStateOf(false) }
+    var editingGoal by rememberSaveable { mutableStateOf(false) }
+    var closingGoal by remember { mutableStateOf(false) }
 
     Box(Modifier.fillMaxSize().background(c.bg)) {
         Column(
@@ -182,14 +188,32 @@ fun DietScreen(
                         if (targets == null) {
                             MissingStats(stats, accent, onOpenStats)
                         } else {
-                            CalorieResult(targets, goal, sex!!, age!!, weightUnit, energyUnit, accent)
+                            CalorieResult(targets, goal, sex!!, age!!, weightUnit, energyUnit, accent, recommended = daily.customCalories)
                         }
                         if (protein != null) {
                             Spacer(Modifier.height(16.dp))
                             Box(Modifier.fillMaxWidth().height(1.dp).background(c.line))
                             Spacer(Modifier.height(16.dp))
-                            ProteinResult(protein, weightUnit)
+                            ProteinResult(protein, recommended = daily.customProtein)
                         }
+                        Spacer(Modifier.height(16.dp))
+                        Box(Modifier.fillMaxWidth().height(1.dp).background(c.line))
+                        Spacer(Modifier.height(16.dp))
+                        CustomGoal(
+                            customKcal = customKcal,
+                            customProteinG = customProteinG,
+                            energyUnit = energyUnit,
+                            accent = accent,
+                            onEdit = { editingGoal = true },
+                            onReset = {
+                                val (k, p) = customKcal to customProteinG
+                                onCustomGoal(null, null)
+                                showUndo("Back to the recommended goal", isGoal = true) {
+                                    // Never over a goal set since then.
+                                    if (!hasCustomGoal) onCustomGoal(k, p)
+                                }
+                            },
+                        )
                     }
                 }
                 Card {
@@ -200,13 +224,13 @@ fun DietScreen(
                     }
                 }
                 if (targets != null) {
-                    Card { Breakdown(targets, activity, stats, weightUnit, energyUnit, accent, onOpenStats) }
+                    Card { Breakdown(targets, activity, energyUnit, accent, onOpenStats) }
                 }
                 Card {
                     FoodTracker(
                         entries = todaysFood,
-                        target = targets?.range,
-                        protein = protein,
+                        target = daily.calories,
+                        protein = daily.protein,
                         energyUnit = energyUnit,
                         accent = accent,
                         onAdd = { adding = true },
@@ -230,6 +254,29 @@ fun DietScreen(
         }
     }
 
+    if (editingGoal || closingGoal) {
+        CustomGoalSheet(
+            customKcal = customKcal,
+            customProteinG = customProteinG,
+            // Start from the recommendation's middle, so −/+ step from a sensible number.
+            suggestedKcal = targets?.range?.let { (it.low + it.high) / 2 },
+            suggestedProteinG = protein?.let { (it.lowG + it.highG) / 2 },
+            energyUnit = energyUnit,
+            accent = accent,
+            onDismiss = {
+                editingGoal = false
+                closingGoal = false
+            },
+            onSave = { kcal, g ->
+                closingGoal = true
+                editingGoal = false
+                // An "Undo" for going back to the recommendation no longer applies; one for food does.
+                if (undoIsGoal) snackbar.currentSnackbarData?.dismiss()
+                onCustomGoal(kcal, g)
+            },
+        )
+    }
+
     if (adding || closing) {
         AddFoodSheet(
             recent = food.recent(),
@@ -249,34 +296,84 @@ fun DietScreen(
     }
 }
 
-/** Daily protein range, what it's per kg (or lb), and the weight it's based on. */
+/** Daily protein range. */
 @Composable
-private fun ProteinResult(p: ProteinTarget, weightUnit: WeightUnit) {
+private fun ProteinResult(p: ProteinTarget, recommended: Boolean) {
     val c = RepTheme.colors
-    val lb = weightUnit == WeightUnit.Lb
-    // g per lb = g per kg ÷ 2.2046
-    val perLo = if (lb) p.perKgLow / 2.20462 else p.perKgLow
-    val perHi = if (lb) p.perKgHigh / 2.20462 else p.perKgHigh
-    val per = "${formatNumber(perLo)}–${formatNumber(perHi)} g per ${weightUnit.symbol} of body weight"
-    Column(Modifier.clearAndSetSemantics { contentDescription = "Daily protein ${p.lowG} to ${p.highG} grams. $per." }) {
-        CardLabel("Daily protein")
+    Column(Modifier.clearAndSetSemantics { contentDescription = "${if (recommended) "Recommended" else "Daily"} protein ${p.lowG} to ${p.highG} grams." }) {
+        CardLabel(if (recommended) "Recommended protein" else "Daily protein")
         Row(verticalAlignment = Alignment.Bottom) {
             Text("${p.lowG}–${p.highG}", style = MaterialTheme.typography.headlineMedium, color = c.ink, modifier = Modifier.alignByBaseline())
             Spacer(Modifier.width(6.dp))
             Text("g", style = MaterialTheme.typography.titleMedium, color = c.inkMuted, modifier = Modifier.alignByBaseline())
         }
+    }
+}
+
+/**
+ * The user's own calorie and protein goal, for when a coach or dietitian gave them one.
+ * When set, the food tracker and home screen use it instead of the recommendation.
+ */
+@Composable
+private fun CustomGoal(
+    customKcal: Double?,
+    customProteinG: Int?,
+    energyUnit: EnergyUnit,
+    accent: AccentColors,
+    onEdit: () -> Unit,
+    onReset: () -> Unit,
+) {
+    val c = RepTheme.colors
+    if (customKcal == null && customProteinG == null) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 56.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(accent.soft)
+                .clickable(role = Role.Button, onClick = onEdit)
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+        ) {
+            Icon(RepIcons.Plus, contentDescription = null, tint = accent.ink, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(10.dp))
+            Text("Set a custom goal", style = MaterialTheme.typography.titleSmall, color = accent.ink)
+        }
+        return
+    }
+    val parts = buildList {
+        customKcal?.let { add("${formatEnergy(it, energyUnit, exact = true)} ${energyLabel(energyUnit)}") }
+        customProteinG?.let { add("$it g protein") }
+    }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(accent.soft)
+            .padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 4.dp),
+    ) {
+        Text("YOUR CUSTOM GOAL", style = MaterialTheme.typography.labelMedium, color = accent.ink)
         Spacer(Modifier.height(2.dp))
-        Text(per, style = MaterialTheme.typography.bodyMedium, color = c.inkMuted)
-        if (p.capped) {
-            Spacer(Modifier.height(8.dp))
-            Text(
-                "Worked out from ${formatNumber(weightUnit.fromKg(p.basisKg))} ${weightUnit.symbol}, the weight for a BMI of 27 at your height. " +
-                    "Per-${weightUnit.symbol} targets overshoot when much of your weight isn't muscle.",
-                style = MaterialTheme.typography.bodySmall,
-                color = c.inkMuted,
-            )
+        Text(parts.joinToString(" · "), style = MaterialTheme.typography.titleLarge, color = c.ink)
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.offset(x = (-12).dp)) {
+            TextAction("Edit", accent, onEdit)
+            TextAction("Use recommended", accent, onReset)
         }
     }
+}
+
+@Composable
+private fun TextAction(label: String, accent: AccentColors, onClick: () -> Unit) {
+    Text(
+        label,
+        style = MaterialTheme.typography.labelLarge,
+        color = accent.ink,
+        modifier = Modifier
+            .clip(CircleShape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .heightIn(min = 48.dp)
+            .padding(horizontal = 12.dp, vertical = 14.dp),
+    )
 }
 
 /** Milliseconds from now until the next local midnight. */
@@ -318,21 +415,25 @@ private fun CalorieResult(
     weightUnit: WeightUnit,
     energyUnit: EnergyUnit,
     accent: AccentColors,
+    /** True when a custom goal is in use, so this is shown as the recommendation only. */
+    recommended: Boolean,
 ) {
     val c = RepTheme.colors
     val unit = energyLabel(energyUnit)
     val low = formatEnergy(t.range.low.toDouble(), energyUnit)
     val high = formatEnergy(t.range.high.toDouble(), energyUnit)
     val rangeText = if (low == high) low else "$low – $high"
-    Column(Modifier.clearAndSetSemantics { contentDescription = "Daily target $rangeText $unit. ${weeklyText(t, goal, weightUnit)}" }) {
-        CardLabel("Daily target")
+    Column(Modifier.clearAndSetSemantics { contentDescription = "${if (recommended) "Recommended" else "Daily target"} $rangeText $unit. ${weeklyText(t, goal, weightUnit)}" }) {
+        CardLabel(if (recommended) "Recommended" else "Daily target")
         Row(verticalAlignment = Alignment.Bottom) {
             Text(rangeText, style = MaterialTheme.typography.displaySmall, color = c.ink, modifier = Modifier.alignByBaseline())
             Spacer(Modifier.width(6.dp))
             Text(unit, style = MaterialTheme.typography.titleMedium, color = c.inkMuted, modifier = Modifier.alignByBaseline())
         }
-        Spacer(Modifier.height(4.dp))
-        Text(weeklyText(t, goal, weightUnit), style = MaterialTheme.typography.bodyMedium, color = c.inkMuted)
+        if (goal != DietGoal.Maintain) {
+            Spacer(Modifier.height(4.dp))
+            Text(weeklyText(t, goal, weightUnit), style = MaterialTheme.typography.bodyMedium, color = c.inkMuted)
+        }
     }
     Spacer(Modifier.height(16.dp))
     GoalScale(t, goal, accent)
@@ -484,13 +585,11 @@ private fun ActivityPicker(selected: ActivityLevel, accent: AccentColors, onSele
     }
 }
 
-/** How the number is worked out, and what it's based on. */
+/** How the number is worked out. */
 @Composable
 private fun Breakdown(
     t: CalorieTargets,
     activity: ActivityLevel,
-    stats: BodyStats,
-    weightUnit: WeightUnit,
     energyUnit: EnergyUnit,
     accent: AccentColors,
     onOpenStats: () -> Unit,
@@ -498,23 +597,10 @@ private fun Breakdown(
     val c = RepTheme.colors
     val unit = energyLabel(energyUnit)
     Column {
-        CardLabel("How it's worked out")
-        Spacer(Modifier.height(8.dp))
-        BreakdownRow("Resting burn (BMR)", "${formatEnergy(t.bmr, energyUnit)} $unit")
-        BreakdownRow("× Activity (${activity.label.lowercase()})", formatNumber2(activity.factor))
-        BreakdownRow("= Maintenance", "${formatEnergy(t.maintenance, energyUnit)} $unit", strong = true)
-        Spacer(Modifier.height(12.dp))
-        val kg = stats.latestWeight!!.value
-        val height = formatHeight(stats.heightCm!!, weightUnit)
         Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) { CardLabel("How it's worked out") }
             Text(
-                "Based on ${formatNumber(weightUnit.fromKg(kg))} ${weightUnit.symbol} · $height · ${stats.age} · ${stats.sex!!.label}",
-                style = MaterialTheme.typography.bodySmall,
-                color = c.inkMuted,
-                modifier = Modifier.weight(1f),
-            )
-            Text(
-                "Edit",
+                "Edit stats",
                 style = MaterialTheme.typography.labelLarge,
                 color = accent.ink,
                 modifier = Modifier
@@ -524,13 +610,9 @@ private fun Breakdown(
                     .padding(horizontal = 12.dp, vertical = 14.dp),
             )
         }
-        Spacer(Modifier.height(4.dp))
-        Text(
-            "Mifflin–St Jeor equation. It's usually within about 10% for most people. " +
-                "Weigh yourself for 2–3 weeks; if your weight isn't moving as planned, adjust by 100–200 kcal a day.",
-            style = MaterialTheme.typography.bodySmall,
-            color = c.inkMuted,
-        )
+        BreakdownRow("Resting burn (BMR)", "${formatEnergy(t.bmr, energyUnit)} $unit")
+        BreakdownRow("× Activity (${activity.label.lowercase()})", formatNumber2(activity.factor))
+        BreakdownRow("= Maintenance", "${formatEnergy(t.maintenance, energyUnit)} $unit", strong = true)
     }
 }
 

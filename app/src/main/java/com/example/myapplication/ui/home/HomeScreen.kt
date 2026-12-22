@@ -45,6 +45,11 @@ import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
 import com.example.myapplication.data.BmiBand
 import com.example.myapplication.data.BmiResult
+import com.example.myapplication.data.CalorieRange
+import com.example.myapplication.data.EnergyUnit
+import com.example.myapplication.data.GramRange
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.unit.Constraints
 import com.example.myapplication.data.dayKey
 import com.example.myapplication.ui.components.Avatar
 import com.example.myapplication.ui.components.measuredLineHeight
@@ -75,6 +80,8 @@ fun HomeScreen(
     weekStartsSunday: Boolean,
     /** BMI for the tile beside the streak; null until height and weight are set. */
     bmi: BmiResult?,
+    /** Today's calories and protein against the goals, for the two rings. */
+    diet: DietToday,
     onProfile: () -> Unit,
     onGym: () -> Unit,
     onRecords: () -> Unit,
@@ -111,14 +118,15 @@ fun HomeScreen(
         val heatWidth = maxWidth - 32.dp
         val normalTile = homeTileHeight(compact = false)
         val compactTile = homeTileHeight(compact = true)
-        val gaps = CardGap * (CardCount + 1) + BottomPad
+        // Gaps between the 4 cards, the heatmap and the two rows of tiles.
+        val gaps = CardGap * (CardCount + 2) + BottomPad
         val dayLabels = dayLabelWidth()
         val (_, normalMinCell) = HeatmapMetrics.grid(heatWidth, dayLabels)
         // Compact mode for short screens: smaller header, 48dp cards, smaller squares, no legend,
         // compact streak and BMI tiles.
-        val compact = maxHeight - headerHeightNormal - normalTile - gaps - HeatmapMetrics.cardHeight(normalMinCell, labelLine) < 56.dp * CardCount
+        val compact = maxHeight - headerHeightNormal - normalTile * 2 - gaps - HeatmapMetrics.cardHeight(normalMinCell, labelLine) < 56.dp * CardCount
         val tileHeight = if (compact) compactTile else normalTile
-        val others = tileHeight + gaps
+        val others = tileHeight * 2 + gaps
         val headerHeight = if (compact) headerHeightCompact else headerHeightNormal
         val minCell = if (compact) HeatmapMetrics.grid(heatWidth, dayLabels, HeatmapMetrics.CompactMinCell).second else normalMinCell
         val heatMin = HeatmapMetrics.cardHeight(minCell, labelLine, showLegend = !compact)
@@ -199,6 +207,22 @@ fun HomeScreen(
                     height = cardHeight,
                     onClick = onStats,
                 )
+                MatchedRows(CardGap) {
+                    // Streak and BMI side by side, half the width each.
+                    // Equal heights: at least the planned height, taller if text ever needs it.
+                    Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(CardGap)) {
+                        val tile = Modifier.weight(1f).fillMaxHeight().heightIn(min = tileHeight)
+                        StreakWidget(checkIns = checkIns, today = today, compact = compact, modifier = tile)
+                        BmiWidget(result = bmi, onClick = onStats, compact = compact, modifier = tile)
+                    }
+                    // Today's calories and protein, the same size as the tiles above.
+                    Row(horizontalArrangement = Arrangement.spacedBy(CardGap)) {
+                        val tile = Modifier.weight(1f).fillMaxHeight()
+                        CaloriesRing(diet = diet, onClick = onDiet, compact = compact, modifier = tile)
+                        ProteinRing(diet = diet, onClick = onDiet, compact = compact, modifier = tile)
+                    }
+                }
+                // Check-in history last: the tiles above are what changes day to day.
                 CheckInHeatmap(
                     checkIns = checkIns,
                     weeks = weeks,
@@ -206,15 +230,25 @@ fun HomeScreen(
                     showLegend = !compact,
                     weekStartsSunday = weekStartsSunday,
                 )
-                // Streak and BMI side by side, half the width each.
-                // Equal heights: at least the planned height, taller if text ever needs it.
-                Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(CardGap)) {
-                    val tile = Modifier.weight(1f).fillMaxHeight().heightIn(min = tileHeight)
-                    StreakWidget(checkIns = checkIns, today = today, compact = compact, modifier = tile)
-                    BmiWidget(result = bmi, onClick = onStats, compact = compact, modifier = tile)
-                }
             }
             Spacer(Modifier.height(BottomPad))
+        }
+    }
+}
+
+/**
+ * Two rows stacked [gap] apart, the second made exactly the size of the first, so the ring
+ * tiles always match the Streak and BMI tiles, even when large text makes those grow.
+ */
+@Composable
+private fun MatchedRows(gap: Dp, content: @Composable () -> Unit) {
+    Layout(content) { measurables, constraints ->
+        val first = measurables[0].measure(constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity))
+        val second = measurables[1].measure(Constraints.fixed(first.width, first.height))
+        val g = gap.roundToPx()
+        layout(first.width, first.height * 2 + g) {
+            first.placeRelative(0, 0)
+            second.placeRelative(0, first.height + g)
         }
     }
 }
@@ -293,6 +327,7 @@ private fun HomeScreenPreview() {
         HomeScreen(
             checkIns = sample, today = dayKey(Calendar.getInstance()), photo = null, name = "", showSetupHint = true, weekStartsSunday = false,
             bmi = BmiResult.Adult(22.8, BmiBand.Healthy, 16.0),
+            diet = DietToday(1450.0, 62.0, CalorieRange(2900, 3200), GramRange(135, 185), EnergyUnit.Kcal),
             onProfile = {}, onGym = {}, onRecords = {}, onDiet = {}, onStats = {},
         )
     }

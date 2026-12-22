@@ -48,7 +48,7 @@ import com.example.myapplication.data.CalorieRange
 import com.example.myapplication.data.EnergyUnit
 import com.example.myapplication.data.FoodEntry
 import com.example.myapplication.data.KjPerKcal
-import com.example.myapplication.data.ProteinTarget
+import com.example.myapplication.data.GramRange
 import com.example.myapplication.data.RecentFood
 import com.example.myapplication.ui.records.fieldColors
 import com.example.myapplication.ui.records.formatInput
@@ -72,7 +72,7 @@ import kotlin.math.roundToInt
 internal fun FoodTracker(
     entries: List<FoodEntry>,
     target: CalorieRange?,
-    protein: ProteinTarget?,
+    protein: GramRange?,
     energyUnit: EnergyUnit,
     accent: AccentColors,
     onAdd: () -> Unit,
@@ -100,7 +100,7 @@ internal fun FoodTracker(
                 Text("Add", style = MaterialTheme.typography.labelLarge, color = accent.on)
             }
         }
-        val status = status(eaten, target, energyUnit)
+        val status = calorieStatus(eaten, target, energyUnit)
         Column(Modifier.clearAndSetSemantics { contentDescription = "Eaten today ${formatEnergy(eaten, energyUnit, exact = true)} $unit. $status" }) {
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(formatEnergy(eaten, energyUnit, exact = true), style = MaterialTheme.typography.displaySmall, color = c.ink, modifier = Modifier.alignByBaseline())
@@ -118,9 +118,6 @@ internal fun FoodTracker(
             if (target != null) {
                 Spacer(Modifier.height(2.dp))
                 Text("Target ${rangeText(target, energyUnit)} $unit", style = MaterialTheme.typography.bodyMedium, color = c.inkMuted)
-            }
-            if (status.isNotEmpty()) {
-                Text(status, style = MaterialTheme.typography.bodyMedium, color = c.ink)
             }
         }
         if (target != null) {
@@ -191,54 +188,76 @@ internal fun FoodTracker(
                 Text("Add food", style = MaterialTheme.typography.labelLarge, color = accent.ink)
             }
         }
-        Spacer(Modifier.height(8.dp))
-        Text("Starts fresh every day at midnight.", style = MaterialTheme.typography.bodySmall, color = c.inkMuted)
     }
 }
 
-private fun rangeText(r: CalorieRange, unit: EnergyUnit): String {
-    val lo = formatEnergy(r.low.toDouble(), unit)
-    val hi = formatEnergy(r.high.toDouble(), unit)
-    return if (lo == hi) lo else "$lo–$hi"
+internal fun rangeText(r: CalorieRange, unit: EnergyUnit): String {
+    val fmt = java.text.NumberFormat.getIntegerInstance()
+    val (lo, hi) = r.shown(unit)
+    return if (lo == hi) fmt.format(lo) else "${fmt.format(lo)}–${fmt.format(hi)}"
 }
 
+/** Both ends as shown: a custom goal exactly, a recommendation rounded like other estimates. */
+private fun CalorieRange.shown(unit: EnergyUnit): Pair<Int, Int> =
+    exact?.let { shownValue(it, unit, exact = true) }?.let { it to it }
+        ?: (shownValue(low.toDouble(), unit) to shownValue(high.toDouble(), unit))
+
+internal fun gramText(r: GramRange) = if (r.low == r.high) "${r.low}" else "${r.low}–${r.high}"
+
+/** True when the amount shown is above the target shown, matching the wording of [calorieStatus]. */
+internal fun isOverTarget(eaten: Double, target: CalorieRange, unit: EnergyUnit): Boolean =
+    shownValue(eaten, unit, exact = true) > target.shown(unit).second
+
 /**
- * How today compares with the target range. Worked out from the numbers as shown
- * (rounded in the chosen unit), so the arithmetic on screen always adds up.
+ * How today compares with the calorie target. Worked out from the numbers as shown
+ * (rounded in the chosen unit), so the arithmetic on screen always adds up. [short] is the
+ * wording for the small home tile.
  */
-private fun status(eaten: Double, target: CalorieRange?, unit: EnergyUnit): String {
+internal fun calorieStatus(eaten: Double, target: CalorieRange?, unit: EnergyUnit, short: Boolean = false): String {
     val u = energyLabel(unit)
     if (target == null) return ""
     val e = shownValue(eaten, unit, exact = true)
-    val lo = shownValue(target.low.toDouble(), unit)
-    val hi = shownValue(target.high.toDouble(), unit)
+    val (lo, hi) = target.shown(unit)
     val fmt = { n: Int -> java.text.NumberFormat.getIntegerInstance().format(n) }
     return when {
-        e < lo -> if (lo == hi) "${fmt(lo - e)} $u to go" else "${fmt(lo - e)}–${fmt(hi - e)} $u to go"
-        e <= hi -> "In your target range"
-        else -> "${fmt(e - hi)} $u over your target"
+        // The tile is narrow: it counts to the bottom of the range.
+        e < lo -> if (short) "${fmt(lo - e)} $u to go" else if (lo == hi) "${fmt(lo - e)} $u to go" else "${fmt(lo - e)}–${fmt(hi - e)} $u to go"
+        // A single (custom) goal has no range to be "in".
+        e <= hi -> if (lo == hi) "On target" else if (short) "In range" else "In your target range"
+        else -> if (short) "${fmt(e - hi)} $u over" else "${fmt(e - hi)} $u over your target"
+    }
+}
+
+/**
+ * How today's protein compares with the goal. A single (custom) goal is a minimum: reaching
+ * it is the goal, so going past it isn't flagged.
+ */
+internal fun proteinStatus(grams: Double, p: GramRange, short: Boolean = false): String {
+    val g = grams.roundToInt()
+    return when {
+        g < p.low -> if (short || p.low == p.high) "${p.low - g} g to go" else "${p.low - g}–${p.high - g} g to go"
+        p.low == p.high -> "Goal reached"
+        g <= p.high -> if (short) "In range" else "In your range"
+        else -> if (short) "Above range" else "Above your range"
     }
 }
 
 /** Protein eaten today against the protein range, with its own smaller bar. */
 @Composable
-private fun ProteinProgress(grams: Double, p: ProteinTarget, accent: AccentColors) {
+private fun ProteinProgress(grams: Double, p: GramRange, accent: AccentColors) {
     val c = RepTheme.colors
     val g = grams.roundToInt()
-    val status = when {
-        g < p.lowG -> if (p.lowG == p.highG) "${p.lowG - g} g to go" else "${p.lowG - g}–${p.highG - g} g to go"
-        g <= p.highG -> "In your range"
-        else -> "Above your range"
-    }
-    Column(Modifier.clearAndSetSemantics { contentDescription = "Protein today $g grams of ${p.lowG} to ${p.highG}. $status" }) {
+    val status = proteinStatus(grams, p)
+    val of = if (p.low == p.high) "${p.low}" else "${p.low} to ${p.high}"
+    Column(Modifier.clearAndSetSemantics { contentDescription = "Protein today $g grams of $of. $status" }) {
         Row(verticalAlignment = Alignment.Bottom) {
             Text("Protein", style = MaterialTheme.typography.titleSmall, color = c.ink, modifier = Modifier.weight(1f).alignByBaseline())
             Text("$g g", style = MaterialTheme.typography.titleMedium, color = c.ink, modifier = Modifier.alignByBaseline())
             Spacer(Modifier.width(4.dp))
-            Text("of ${p.lowG}–${p.highG} g", style = MaterialTheme.typography.bodyMedium, color = c.inkMuted, modifier = Modifier.alignByBaseline())
+            Text("of ${gramText(p)} g", style = MaterialTheme.typography.bodyMedium, color = c.inkMuted, modifier = Modifier.alignByBaseline())
         }
         Spacer(Modifier.height(6.dp))
-        IntakeBar(grams, p.lowG.toDouble(), p.highG.toDouble(), accent, height = 8.dp)
+        IntakeBar(grams, p.low.toDouble(), p.high.toDouble(), accent, height = 8.dp)
         Spacer(Modifier.height(4.dp))
         Text(status, style = MaterialTheme.typography.bodySmall, color = c.inkMuted)
     }

@@ -50,7 +50,8 @@ fun Avatar(
             .background(c.surface3),
     ) {
         val initials = name.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
-            .take(2).joinToString("") { it.first().uppercase() }
+            // A whole character, not half of one: an emoji is two Chars.
+            .take(2).joinToString("") { it.substring(0, it.offsetByCodePoints(0, 1)).uppercase() }
         when {
             photo != null -> Image(
                 bitmap = photo,
