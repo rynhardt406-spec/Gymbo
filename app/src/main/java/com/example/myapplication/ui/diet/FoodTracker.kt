@@ -119,9 +119,6 @@ internal fun FoodTracker(
                 Spacer(Modifier.height(2.dp))
                 Text("Target ${rangeText(target, energyUnit)} $unit", style = MaterialTheme.typography.bodyMedium, color = c.inkMuted)
             }
-            if (status.isNotEmpty()) {
-                Text(status, style = MaterialTheme.typography.bodyMedium, color = c.ink)
-            }
         }
         if (target != null) {
             Spacer(Modifier.height(12.dp))
@@ -191,8 +188,6 @@ internal fun FoodTracker(
                 Text("Add food", style = MaterialTheme.typography.labelLarge, color = accent.ink)
             }
         }
-        Spacer(Modifier.height(8.dp))
-        Text("Starts fresh every day at midnight.", style = MaterialTheme.typography.bodySmall, color = c.inkMuted)
     }
 }
 

@@ -92,7 +92,6 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
-import java.util.TimeZone
 import kotlin.math.abs
 
 /** Which editor is open. Saved across rotation by name. */
@@ -167,7 +166,6 @@ fun StatsScreen(model: BodyStatsViewModel, unit: WeightUnit, onBack: () -> Unit)
                                 icon = RepIcons.Ruler,
                                 label = "Height",
                                 value = stats.heightCm?.let { formatHeight(it, unit) },
-                                detail = null,
                                 accent = accent,
                                 onClick = { open(Editor.Height) },
                             )
@@ -177,7 +175,6 @@ fun StatsScreen(model: BodyStatsViewModel, unit: WeightUnit, onBack: () -> Unit)
                                 icon = RepIcons.Calendar,
                                 label = "Age",
                                 value = stats.age?.toString(),
-                                detail = stats.birthDateUtc?.let { "Born ${formatUtcDate(it)}" },
                                 accent = accent,
                                 onClick = { open(Editor.BirthDate) },
                             )
@@ -191,7 +188,6 @@ fun StatsScreen(model: BodyStatsViewModel, unit: WeightUnit, onBack: () -> Unit)
                                 icon = RepIcons.Heart,
                                 label = "Resting heart rate",
                                 value = stats.latestRestingHr?.let { "${formatNumber(it.value)} bpm" },
-                                detail = stats.latestRestingHr?.let { formatDate(it.time) },
                                 accent = accent,
                                 onClick = { open(Editor.RestingHr) },
                             )
@@ -201,7 +197,6 @@ fun StatsScreen(model: BodyStatsViewModel, unit: WeightUnit, onBack: () -> Unit)
                                 icon = RepIcons.Bolt,
                                 label = "VO2 max",
                                 value = stats.latestVo2Max?.let { formatNumber(it.value) },
-                                detail = stats.latestVo2Max?.let { "ml/kg/min · ${formatDate(it.time)}" },
                                 accent = accent,
                                 onClick = { open(Editor.Vo2Max) },
                             )
@@ -494,27 +489,24 @@ private fun BmiCard(stats: BodyStats, accent: AccentColors, onSex: (Sex) -> Unit
                     Text("${result.bodyFat.let { kotlin.math.round(it).toInt() }}%", style = MaterialTheme.typography.titleMedium, color = c.ink)
                 }
             }
-            Spacer(Modifier.height(10.dp))
-            Text(
-                when (result) {
-                    is BmiResult.Adult -> when {
-                        stats.birthDateUtc == null ->
-                            "Add your date of birth: under 20, BMI is judged against age and sex charts instead."
-                        stats.sex == null ->
-                            "Adult BMI ranges are the same for men and women. Choose your sex to also estimate body fat."
-                        else ->
-                            "Body fat is estimated from BMI, age and sex (±4%). Both read high for people who lift, since they can't tell muscle from fat."
-                    }
-                    is BmiResult.Child ->
-                        "Under 20, BMI is compared with others of the same age and sex (CDC growth charts), because a healthy BMI changes while growing."
-                    is BmiResult.NeedsSex ->
-                        "Under 20, a healthy BMI depends on age and sex. Choose male or female above to see where you fall."
-                    is BmiResult.TooYoung ->
-                        "BMI isn't used under age 2. A doctor checks weight against length instead."
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = c.inkMuted,
-            )
+            // Only shown when something is missing; a complete result speaks for itself.
+            val hint = when (result) {
+                is BmiResult.Adult -> when {
+                    stats.birthDateUtc == null ->
+                        "Add your date of birth: under 20, BMI is judged against age and sex charts instead."
+                    stats.sex == null -> "Choose your sex to also estimate body fat."
+                    else -> null
+                }
+                is BmiResult.Child -> null
+                is BmiResult.NeedsSex ->
+                    "Under 20, a healthy BMI depends on age and sex. Choose male or female above to see where you fall."
+                is BmiResult.TooYoung ->
+                    "BMI isn't used under age 2. A doctor checks weight against length instead."
+            }
+            if (hint != null) {
+                Spacer(Modifier.height(10.dp))
+                Text(hint, style = MaterialTheme.typography.bodySmall, color = c.inkMuted)
+            }
         }
     }
 }
@@ -639,7 +631,6 @@ private fun StatTile(
     icon: ImageVector,
     label: String,
     value: String?,
-    detail: String?,
     accent: AccentColors,
     onClick: () -> Unit,
 ) {
@@ -666,9 +657,6 @@ private fun StatTile(
         Text(label, style = MaterialTheme.typography.labelMedium, color = c.inkMuted, maxLines = 2)
         if (value != null) {
             Text(value, style = MaterialTheme.typography.titleLarge, color = c.ink)
-            if (detail != null) {
-                Text(detail, style = MaterialTheme.typography.bodySmall, color = c.inkMuted)
-            }
         } else {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
                 Icon(RepIcons.Plus, contentDescription = null, tint = accent.ink, modifier = Modifier.size(16.dp))
@@ -740,7 +728,3 @@ internal fun formatHeight(cm: Double, unit: WeightUnit): String =
     }
 
 private fun formatDate(time: Long): String = SimpleDateFormat("d MMM yyyy", Locale.getDefault()).format(Date(time))
-
-/** Birth dates are stored as UTC midnight, so they're formatted in UTC to keep the day. */
-private fun formatUtcDate(utc: Long): String =
-    SimpleDateFormat("d MMM yyyy", Locale.getDefault()).apply { timeZone = TimeZone.getTimeZone("UTC") }.format(Date(utc))

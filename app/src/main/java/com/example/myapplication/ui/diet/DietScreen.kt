@@ -69,7 +69,6 @@ import com.example.myapplication.data.minimumIntake
 import com.example.myapplication.data.ProteinTarget
 import com.example.myapplication.ui.components.SegmentedControl
 import com.example.myapplication.ui.records.TopBar
-import com.example.myapplication.ui.stats.formatHeight
 import com.example.myapplication.ui.records.formatNumber
 import com.example.myapplication.ui.records.fromKg
 import com.example.myapplication.ui.records.symbol
@@ -188,7 +187,7 @@ fun DietScreen(
                             Spacer(Modifier.height(16.dp))
                             Box(Modifier.fillMaxWidth().height(1.dp).background(c.line))
                             Spacer(Modifier.height(16.dp))
-                            ProteinResult(protein, weightUnit, recommended = daily.customProtein)
+                            ProteinResult(protein, recommended = daily.customProtein)
                         }
                         Spacer(Modifier.height(16.dp))
                         Box(Modifier.fillMaxWidth().height(1.dp).background(c.line))
@@ -215,7 +214,7 @@ fun DietScreen(
                     }
                 }
                 if (targets != null) {
-                    Card { Breakdown(targets, activity, stats, weightUnit, energyUnit, accent, onOpenStats) }
+                    Card { Breakdown(targets, activity, energyUnit, accent, onOpenStats) }
                 }
                 Card {
                     FoodTracker(
@@ -285,32 +284,16 @@ fun DietScreen(
     }
 }
 
-/** Daily protein range, what it's per kg (or lb), and the weight it's based on. */
+/** Daily protein range. */
 @Composable
-private fun ProteinResult(p: ProteinTarget, weightUnit: WeightUnit, recommended: Boolean) {
+private fun ProteinResult(p: ProteinTarget, recommended: Boolean) {
     val c = RepTheme.colors
-    val lb = weightUnit == WeightUnit.Lb
-    // g per lb = g per kg ÷ 2.2046
-    val perLo = if (lb) p.perKgLow / 2.20462 else p.perKgLow
-    val perHi = if (lb) p.perKgHigh / 2.20462 else p.perKgHigh
-    val per = "${formatNumber(perLo)}–${formatNumber(perHi)} g per ${weightUnit.symbol} of body weight"
-    Column(Modifier.clearAndSetSemantics { contentDescription = "Daily protein ${p.lowG} to ${p.highG} grams. $per." }) {
+    Column(Modifier.clearAndSetSemantics { contentDescription = "Daily protein ${p.lowG} to ${p.highG} grams." }) {
         CardLabel(if (recommended) "Recommended protein" else "Daily protein")
         Row(verticalAlignment = Alignment.Bottom) {
             Text("${p.lowG}–${p.highG}", style = MaterialTheme.typography.headlineMedium, color = c.ink, modifier = Modifier.alignByBaseline())
             Spacer(Modifier.width(6.dp))
             Text("g", style = MaterialTheme.typography.titleMedium, color = c.inkMuted, modifier = Modifier.alignByBaseline())
-        }
-        Spacer(Modifier.height(2.dp))
-        Text(per, style = MaterialTheme.typography.bodyMedium, color = c.inkMuted)
-        if (p.capped) {
-            Spacer(Modifier.height(8.dp))
-            Text(
-                "Worked out from ${formatNumber(weightUnit.fromKg(p.basisKg))} ${weightUnit.symbol}, the weight for a BMI of 27 at your height. " +
-                    "Per-${weightUnit.symbol} targets overshoot when much of your weight isn't muscle.",
-                style = MaterialTheme.typography.bodySmall,
-                color = c.inkMuted,
-            )
         }
     }
 }
@@ -342,10 +325,7 @@ private fun CustomGoal(
         ) {
             Icon(RepIcons.Plus, contentDescription = null, tint = accent.ink, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Text("Set a custom goal", style = MaterialTheme.typography.titleSmall, color = accent.ink)
-                Text("Your own calorie or protein target", style = MaterialTheme.typography.bodySmall, color = c.inkMuted)
-            }
+            Text("Set a custom goal", style = MaterialTheme.typography.titleSmall, color = accent.ink)
         }
         return
     }
@@ -363,12 +343,6 @@ private fun CustomGoal(
         Text("YOUR CUSTOM GOAL", style = MaterialTheme.typography.labelMedium, color = accent.ink)
         Spacer(Modifier.height(2.dp))
         Text(parts.joinToString(" · "), style = MaterialTheme.typography.titleLarge, color = c.ink)
-        Spacer(Modifier.height(2.dp))
-        Text(
-            "Your tracker and home screen use this instead of the recommendation.",
-            style = MaterialTheme.typography.bodySmall,
-            color = c.inkMuted,
-        )
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.offset(x = (-12).dp)) {
             TextAction("Edit", accent, onEdit)
             TextAction("Use recommended", accent, onReset)
@@ -444,8 +418,10 @@ private fun CalorieResult(
             Spacer(Modifier.width(6.dp))
             Text(unit, style = MaterialTheme.typography.titleMedium, color = c.inkMuted, modifier = Modifier.alignByBaseline())
         }
-        Spacer(Modifier.height(4.dp))
-        Text(weeklyText(t, goal, weightUnit), style = MaterialTheme.typography.bodyMedium, color = c.inkMuted)
+        if (goal != DietGoal.Maintain) {
+            Spacer(Modifier.height(4.dp))
+            Text(weeklyText(t, goal, weightUnit), style = MaterialTheme.typography.bodyMedium, color = c.inkMuted)
+        }
     }
     Spacer(Modifier.height(16.dp))
     GoalScale(t, goal, accent)
@@ -597,13 +573,11 @@ private fun ActivityPicker(selected: ActivityLevel, accent: AccentColors, onSele
     }
 }
 
-/** How the number is worked out, and what it's based on. */
+/** How the number is worked out. */
 @Composable
 private fun Breakdown(
     t: CalorieTargets,
     activity: ActivityLevel,
-    stats: BodyStats,
-    weightUnit: WeightUnit,
     energyUnit: EnergyUnit,
     accent: AccentColors,
     onOpenStats: () -> Unit,
@@ -611,23 +585,10 @@ private fun Breakdown(
     val c = RepTheme.colors
     val unit = energyLabel(energyUnit)
     Column {
-        CardLabel("How it's worked out")
-        Spacer(Modifier.height(8.dp))
-        BreakdownRow("Resting burn (BMR)", "${formatEnergy(t.bmr, energyUnit)} $unit")
-        BreakdownRow("× Activity (${activity.label.lowercase()})", formatNumber2(activity.factor))
-        BreakdownRow("= Maintenance", "${formatEnergy(t.maintenance, energyUnit)} $unit", strong = true)
-        Spacer(Modifier.height(12.dp))
-        val kg = stats.latestWeight!!.value
-        val height = formatHeight(stats.heightCm!!, weightUnit)
         Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) { CardLabel("How it's worked out") }
             Text(
-                "Based on ${formatNumber(weightUnit.fromKg(kg))} ${weightUnit.symbol} · $height · ${stats.age} · ${stats.sex!!.label}",
-                style = MaterialTheme.typography.bodySmall,
-                color = c.inkMuted,
-                modifier = Modifier.weight(1f),
-            )
-            Text(
-                "Edit",
+                "Edit stats",
                 style = MaterialTheme.typography.labelLarge,
                 color = accent.ink,
                 modifier = Modifier
@@ -637,13 +598,9 @@ private fun Breakdown(
                     .padding(horizontal = 12.dp, vertical = 14.dp),
             )
         }
-        Spacer(Modifier.height(4.dp))
-        Text(
-            "Mifflin–St Jeor equation. It's usually within about 10% for most people. " +
-                "Weigh yourself for 2–3 weeks; if your weight isn't moving as planned, adjust by 100–200 kcal a day.",
-            style = MaterialTheme.typography.bodySmall,
-            color = c.inkMuted,
-        )
+        BreakdownRow("Resting burn (BMR)", "${formatEnergy(t.bmr, energyUnit)} $unit")
+        BreakdownRow("× Activity (${activity.label.lowercase()})", formatNumber2(activity.factor))
+        BreakdownRow("= Maintenance", "${formatEnergy(t.maintenance, energyUnit)} $unit", strong = true)
     }
 }
 
